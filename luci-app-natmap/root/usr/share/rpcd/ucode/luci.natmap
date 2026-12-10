@@ -1,0 +1,68 @@
+#!/usr/bin/ucode
+
+'use strict';
+
+import { readfile, popen } from 'fs';
+
+function shellquote(s) {
+	return `'${replace(s, "'", "'\\''")}'`;
+}
+
+const methods = {
+	get_congestions: {
+		call: function() {
+			const allowed_congestion = '/proc/sys/net/ipv4/tcp_allowed_congestion_control';
+			const available_congestion = '/proc/sys/net/ipv4/tcp_available_congestion_control';
+
+			const content = trim(readfile(allowed_congestion));
+			if (content)
+				return { algorithm: split(content, ' ') };
+			else
+				return { algorithm: [] };
+		}
+	},
+	setInitAction: {
+		args: { action: 'string', instance: 'string' },
+		call: function(req) {
+			const action   = req.args?.action   || '';
+			const instance = req.args?.instance || '';
+			return { success: system([ 'service', 'natmap', action, instance ]) == 0 };
+		}
+	},
+	download_stun_list: {
+		args: { url: 'string' },
+		call: function(req) {
+			const url = req.args?.url || '';
+			if (!url) return { ok: false, error: 'missing url' };
+
+			const marker = '__CURL_END__:';
+			const cmd = `curl -sSL --connect-timeout 10 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -w '\\n${marker}%{http_code}' -- ${shellquote(url)} 2>/dev/null`;
+
+			const proc = popen(cmd, 'r');
+			if (!proc) return { ok: false, error: 'popen failed' };
+
+			const raw_out = proc.read('all') || '';
+			const code = proc.close();
+			const pos = index(raw_out, '\n' + marker);
+
+			if (pos === -1)
+				return { ok: false, error: 'curl failed (exit: ' + code + ')' };
+
+			const body = substr(raw_out, 0, pos);
+			const http_code = substr(raw_out, pos + length('\n' + marker), 3);
+
+			if (code !== 0)
+				return { ok: false, error: 'curl failed (exit: ' + code + ')', http_code: http_code };
+
+			if (http_code < '200' || http_code >= '300')
+				return { ok: false, error: 'HTTP request failed', http_code: http_code };
+
+			if (!trim(body))
+				return { ok: false, error: 'empty response', http_code: http_code };
+
+			return { ok: true, content: body, http_code: http_code };
+		}
+	}
+};
+
+return { 'luci.natmap': methods };

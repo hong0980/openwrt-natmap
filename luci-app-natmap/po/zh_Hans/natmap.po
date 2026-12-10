@@ -1,0 +1,652 @@
+msgid ""
+msgstr ""
+"PO-Revision-Date: 2026-12-08 00:00+0000\n"
+"Last-Translator: Anya Lin <muink@users.noreply.github.com>\n"
+"Language-Team: Chinese (Simplified) <https://hosted.weblate.org/projects/"
+"openwrt/luciapplicationsnatmap/zh_Hans/>\n"
+"Language: zh_Hans\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Weblate 4.18-dev\n"
+
+msgid "%s Reload failed"
+msgstr "%s 重新载入失败"
+
+msgid "%s set 0 will rewrite client listen port"
+msgstr "%s 设为 0 将重写客户端监听端口"
+
+msgid "<code># All external tokens required</code> Field"
+msgstr "<code># All external tokens required</code> 字段"
+
+msgid "A Record FQDN"
+msgstr "A 记录 FQDN"
+
+msgid "AAAA Record FQDN"
+msgstr "AAAA 记录 FQDN"
+
+#: htdocs/luci-static/resources/view/status/include/72_natmap.js
+msgid "Active NATMap Portmap"
+msgstr "活动的 NATMap 端口映射"
+
+msgid "Add"
+msgstr "添加"
+
+msgid "Address Dependent Filtering"
+msgstr "地址依赖过滤"
+
+msgid "Address Dependent Mapping"
+msgstr "地址依赖映射"
+
+msgid "Address and Port Dependent Filtering"
+msgstr "地址和端口依赖过滤"
+
+msgid "Address and Port Dependent Mapping"
+msgstr "地址和端口依赖映射"
+
+msgid "Allocation ports randomly instead of sequentially."
+msgstr "随机分配端口，而不是按顺序分配。"
+
+msgid "Available server <a href=\"%s\" target=\"_blank\">references</a>"
+msgstr "可用的服务器<a href=\"%s\" target=\"_blank\">参考列表</a>"
+
+msgid "Behavior test"
+msgstr "映射行为测试"
+
+msgid "Bind port"
+msgstr "绑定端口"
+
+msgid "Binding test"
+msgstr "绑定测试"
+
+msgid "Boot delay"
+msgstr "启动延迟"
+
+msgid "Can refer to RFC8552"
+msgstr "可参考 RFC8552"
+
+msgid "Check"
+msgstr "检测"
+
+msgid "Check NAT Behavior"
+msgstr "检测 NAT 行为"
+
+#: htdocs/luci-static/resources/view/natmap/log.js
+msgid "Clear Log"
+msgstr "清空日志"
+
+msgid "Comment"
+msgstr "备注"
+
+msgid "Content"
+msgstr "内容"
+
+msgid "Custom Script"
+msgstr "自定义脚本"
+
+msgid "Custom server"
+msgstr "自定义服务器"
+
+msgid "Custom server configuration"
+msgstr "自定义服务器配置"
+
+msgid "DDNS Scripts"
+msgstr "DDNS 脚本"
+
+msgid "Default"
+msgstr "默认"
+
+msgid "Delay in seconds before starting the service."
+msgstr "启动服务前的延迟时间（秒）。"
+
+msgid "DingTalk Bot"
+msgstr "钉钉机器人"
+
+msgid "Dingtalk secret"
+msgstr "钉钉加签密钥 (Secret)"
+
+msgid "Direct Mapping"
+msgstr "直接映射（无 NAT）"
+
+msgid "Direct Mapping (Filtering)"
+msgstr "直连（无 NAT）"
+
+msgid "Download Server List"
+msgstr "下载服务器列表"
+
+msgid "Download failed: %s"
+msgstr "下载失败：%s"
+
+msgid "EnDDNS"
+msgstr "启用 DDNS"
+
+msgid "EnNotify"
+msgstr "启用通知"
+
+msgid "Enable"
+msgstr "启用"
+
+msgid "Enable logging"
+msgstr "启用日志记录"
+
+msgid "Endpoint Independent Filtering"
+msgstr "端点无关过滤"
+
+msgid "Endpoint Independent Mapping"
+msgstr "端点无关映射"
+
+msgid "Expand/Collapse result"
+msgstr "展开/收起检测结果"
+
+msgid "Expecting: %s"
+msgstr "期望格式：%s"
+
+msgid "External IP"
+msgstr "外部 IP"
+
+msgid "External Port"
+msgstr "外部端口"
+
+msgid "FQDN"
+msgstr "完全限定域名 (FQDN)"
+
+msgid "Feishu Bot"
+msgstr "飞书机器人"
+
+msgid "Filtering test"
+msgstr "过滤行为测试"
+
+msgid "Firewall DNAT"
+msgstr "防火墙 DNAT"
+
+msgid "For TCP mode"
+msgstr "仅用于 TCP 模式"
+
+msgid "For UDP mode"
+msgstr "仅用于 UDP 模式"
+
+msgid "Forward Settings"
+msgstr "转发设置"
+
+msgid "Forward method"
+msgstr "转发方式"
+
+msgid "Forward mode"
+msgstr "转发模式"
+
+msgid "Forward target"
+msgstr "转发目标"
+
+msgid "Forward target port"
+msgstr "转发目标端口"
+
+msgid "Forward timeout"
+msgstr "转发超时"
+
+msgid "Fwmark value"
+msgstr "Fwmark 标记值"
+
+msgid "General Settings"
+msgstr "常规设置"
+
+msgid "Global HTTP keep-alive server"
+msgstr "全局 HTTP 保活服务器"
+
+msgid "Global Settings"
+msgstr "全局设置"
+
+msgid "Global TCP STUN server"
+msgstr "全局 TCP STUN 服务器"
+
+msgid "Global TCP keep-alive interval (seconds)"
+msgstr "全局 TCP 保活间隔（秒）"
+
+msgid "Global UDP STUN check cycle (once every n intervals)"
+msgstr "全局 UDP STUN 检查周期（每 n 个保活间隔一次）"
+
+msgid "Global UDP STUN server"
+msgstr "全局 UDP STUN 服务器"
+
+msgid "Global UDP keep-alive interval (seconds)"
+msgstr "全局 UDP 保活间隔（秒）"
+
+msgid "Global fwmark value"
+msgstr "全局 Fwmark 标记值"
+
+#: root/usr/share/rpcd/acl.d/luci-app-natmap.json
+msgid "Grant access to LuCI app natmap"
+msgstr "授予访问 LuCI 应用 natmap 的权限"
+
+msgid "HTTP server"
+msgstr "HTTP 服务器"
+
+msgid "HTTPS Record"
+msgstr "HTTPS 记录"
+
+msgid "IPv4"
+msgstr "IPv4"
+
+msgid "IPv6"
+msgstr "IPv6"
+
+msgid "If not set, leave it blank"
+msgstr "如未设置请留空"
+
+msgid ""
+"If you enable <b>Notify Scripts</b>, you will be bombarded with messages"
+msgstr "如果您开启了<b>通知脚本</b>，将会收到大量通知消息"
+
+#: htdocs/luci-static/resources/view/status/include/72_natmap.js
+msgid "Inner Addr"
+msgstr "内部地址"
+
+#: htdocs/luci-static/resources/view/status/include/72_natmap.js
+msgid "Inner Port"
+msgstr "内部端口"
+
+msgid "Interface"
+msgstr "接口"
+
+msgid "Keep-alive interval"
+msgstr "保活间隔"
+
+msgid "Local address"
+msgstr "本地地址"
+
+msgid "LuCI check may not detect all conflicts."
+msgstr "LuCI 检查可能无法检测到所有冲突。"
+
+msgid "Mapped address"
+msgstr "公网映射地址"
+
+msgid "Mark fwmark for STUN/HTTP outbound traffic"
+msgstr "为 STUN/HTTP 出站流量标记 fwmark"
+
+msgid "NAT loopback"
+msgstr "NAT 环回"
+
+#: root/usr/share/luci/menu.d/luci-app-natmap.json
+msgid "NATMap"
+msgstr "NATMap"
+
+#: htdocs/luci-static/resources/view/status/include/72_natmap.js
+msgid "Name"
+msgstr "名称"
+
+msgid "Nat behavior"
+msgstr "NAT 映射行为"
+
+msgid "Nat filtering"
+msgstr "NAT 入站过滤行为"
+
+msgid "No"
+msgstr "否"
+
+msgid "Non-0 port"
+msgstr "非 0 端口"
+
+msgid ""
+"Note: After using <code>portrange</code>, the public ports will be opened in "
+"rotation<br />"
+msgstr "注意：使用 <code>portrange</code> 后，公网端口将轮换打开<br />"
+
+msgid "Notify Scripts"
+msgstr "通知脚本"
+
+msgid "Ntfy Topic"
+msgstr "Ntfy 主题 (Topic)"
+
+msgid "Official Docs"
+msgstr "官方文档"
+
+#: htdocs/luci-static/resources/view/status/include/72_natmap.js
+msgid "Outer Addr"
+msgstr "外部地址"
+
+#: htdocs/luci-static/resources/view/status/include/72_natmap.js
+msgid "Outer Port"
+msgstr "外部端口"
+
+msgid "Password"
+msgstr "密码"
+
+msgid ""
+"Please check <a href=\"%s\"><b>Firewall Rules</b></a> to avoid port "
+"conflicts.<br />"
+msgstr "请检查<a href=\"%s\"><b>防火墙规则</b></a>以避免端口冲突。<br />"
+
+msgid "Please save settings first."
+msgstr "请先保存设置。"
+
+msgid "Port forwarding session idle timeout in seconds"
+msgstr "端口转发会话空闲超时时间（秒）"
+
+msgid "Port used for NAT testing"
+msgstr "NAT 测试使用的端口"
+
+msgid "Priority"
+msgstr "优先级"
+
+msgid "Private API Domain"
+msgstr "私有 API 域名"
+
+#: htdocs/luci-static/resources/view/status/include/72_natmap.js
+msgid "Protocol"
+msgstr "协议"
+
+msgid "Pushover App Token"
+msgstr "Pushover 应用令牌 (App Token)"
+
+msgid "Randomly allocation ports"
+msgstr "随机分配端口"
+
+msgid ""
+"Redirect service standard output and standard error to system log"
+msgstr "将服务的标准输出和标准错误重定向到系统日志"
+
+msgid "Refresh client"
+msgstr "刷新客户端端口"
+
+msgid "Reload"
+msgstr "重新载入"
+
+msgid "Reload failed"
+msgstr "重新载入失败"
+
+msgid "Restrict to address family"
+msgstr "限制地址族"
+
+#: htdocs/luci-static/resources/view/natmap/log.js
+msgid "Run Log %s"
+msgstr "运行日志 %s"
+
+msgid "SRV Record"
+msgstr "SRV 记录"
+
+msgid "STUN check cycle (once every n intervals)"
+msgstr "STUN 检查周期（每 n 个保活间隔一次）"
+
+msgid "STUN server"
+msgstr "STUN 服务器"
+
+msgid "Select a service to view official docs."
+msgstr "选择服务以查看官方文档。"
+
+msgid "Server list is up to date"
+msgstr "服务器列表已是最新"
+
+msgid "ServerChan"
+msgstr "Server酱"
+
+msgid "Service"
+msgstr "服务"
+
+msgid "Service settings"
+msgstr "服务设置"
+
+msgid "Set 0 will follow Public port"
+msgstr "设为 0 将跟随公网映射端口"
+
+msgid "SvcParams"
+msgstr "服务参数 (SvcParams)"
+
+#: htdocs/luci-static/resources/view/natmap/log.js
+msgid "System Log"
+msgstr "系统日志"
+
+msgid "TCP"
+msgstr "TCP"
+
+msgid "TCP Congestion control"
+msgstr "TCP 拥塞控制算法"
+
+msgid "TCP TEST"
+msgstr "TCP 测试"
+
+msgid ""
+"TCP/UDP port mapping for full cone NAT (NAT-1). See <a href=\"%s\" "
+"target=\"_blank\">NATMap project</a> for details."
+msgstr ""
+"适用于全锥形 NAT（NAT-1）的 TCP/UDP 端口映射工具。详情请参阅 <a href=\"%s\" "
+"target=\"_blank\">NATMap 项目</a>。"
+
+msgid "TLS"
+msgstr "TLS"
+
+msgid "TXT Record"
+msgstr "TXT 记录"
+
+msgid "Target"
+msgstr "目标"
+
+msgid "Telegram Chat ID"
+msgstr "Telegram 会话 ID (Chat ID)"
+
+msgid "Test timeout"
+msgstr "测试超时"
+
+msgid "Text content"
+msgstr "通知文本内容"
+
+msgid "The DNAT method not support under IPv6"
+msgstr "IPv6 下不支持 DNAT 转发方式"
+
+msgid ""
+"The KEY required by the script above. See <a href=\"%s\" "
+"target=\"_blank\">%s</a> for the format of KEY required by each script. Add "
+"multiple entries here in KEY=VAL shell variable format to supply multiple "
+"KEY variables."
+msgstr ""
+"上述脚本所需的 KEY。请查看 <a href=\"%s\" target=\"_blank\">%s</a> "
+"了解各脚本所需 KEY 的格式。可在此添加多条 KEY=VAL 格式的 Shell 变量以提供多个 "
+"KEY。"
+
+msgid "The hostname not support under DNAT mode"
+msgstr "DNAT 模式下不支持主机名"
+
+#: htdocs/luci-static/resources/view/status/include/72_natmap.js
+msgid "There are no active portmap"
+msgstr "没有活动的端口映射"
+
+msgid "This device default Lan"
+msgstr "本机默认 LAN"
+
+msgid "This device default Wan"
+msgstr "本机默认 WAN"
+
+msgid "This port is already used"
+msgstr "该端口已被占用"
+
+msgid ""
+"To check NAT Behavior you need to install <a href=\"%s\"><b>stuntman-client</"
+"b></a> first"
+msgstr ""
+"检测 NAT 行为需要先安装 <a href=\"%s\"><b>stuntman-client</b></a>"
+
+msgid "Token / Key / SendKey for the selected platform"
+msgstr "对应平台的 Token / Key / SendKey"
+
+msgid "Tokens"
+msgstr "令牌 (Tokens)"
+
+msgid "UDP"
+msgstr "UDP"
+
+msgid "UDP TEST"
+msgstr "UDP 测试"
+
+msgid "URI Scheme"
+msgstr "URI 协议头"
+
+msgid "Unknown Behavior"
+msgstr "未知映射行为"
+
+msgid "Unknown Filtering"
+msgstr "未知过滤行为"
+
+msgid "Unknown NAT Behavior"
+msgstr "未知 NAT 映射行为"
+
+msgid "Unknown NAT Filtering"
+msgstr "未知 NAT 过滤行为"
+
+msgid "Updated server list, added %d servers"
+msgstr "已更新服务器列表，新增 %d 个服务器"
+
+msgid "Username"
+msgstr "用户名"
+
+msgid "Via natmap"
+msgstr "经由 natmap 转发"
+
+msgid "Web UI Port"
+msgstr "Web 界面端口"
+
+msgid "Weight"
+msgstr "权重"
+
+msgid "WireGuard"
+msgstr "WireGuard"
+
+msgid "empty response"
+msgstr "响应为空"
+
+msgid "fail"
+msgstr "失败"
+
+msgid "managed client"
+msgstr "受管客户端"
+
+#: htdocs/luci-static/resources/view/natmap/log.js
+msgid "no data"
+msgstr "暂无数据"
+
+msgid "success"
+msgstr "成功"
+
+msgid "Active"
+msgstr "主动提醒 (Active)"
+
+msgid "Channel"
+msgstr "推送渠道"
+
+msgid "Default (3)"
+msgstr "默认 (3)"
+
+msgid "Device Iden"
+msgstr "设备标识 (Device Iden)"
+
+msgid "Feishu signing secret"
+msgstr "飞书签名密钥 (Secret)"
+
+msgid "Group"
+msgstr "通知分组"
+
+msgid "Group code (optional)"
+msgstr "群组编码（可选）"
+
+msgid "High (1)"
+msgstr "高优先级 (1)"
+
+msgid "High (4)"
+msgstr "高优先级 (4)"
+
+msgid "Interruption Level"
+msgstr "中断级别"
+
+msgid "Leave blank for all devices"
+msgstr "留空则发送到所有设备"
+
+msgid "Low (-1)"
+msgstr "低优先级 (-1)"
+
+msgid "Low (2)"
+msgstr "低优先级 (2)"
+
+msgid "Lowest (-2)"
+msgstr "最低优先级 (-2)"
+
+msgid "Max (5)"
+msgstr "最高优先级 (5)"
+
+msgid "Min (1)"
+msgstr "最低优先级 (1)"
+
+msgid "Normal (0)"
+msgstr "普通 (0)"
+
+msgid "Passive"
+msgstr "静默入库 (Passive)"
+
+msgid "Silent Notification"
+msgstr "静默通知"
+
+msgid "Sound"
+msgstr "提示音"
+
+msgid "Tags"
+msgstr "标签 (Tags)"
+
+msgid "Telegram Thread ID"
+msgstr "Telegram 话题 ID (Thread ID)"
+
+msgid "Time Sensitive"
+msgstr "时效性通知 (Time Sensitive)"
+
+msgid "Topic"
+msgstr "主题 (Topic)"
+
+msgid "At All"
+msgstr "@ 全体成员"
+
+msgid "At Mobiles"
+msgstr "@ 手机号（逗号分隔）"
+
+msgid "Link"
+msgstr "链接消息 (Link)"
+
+msgid "Message Type"
+msgstr "消息类型"
+
+msgid "Message URL"
+msgstr "跳转链接 (Message URL)"
+
+msgid "Text"
+msgstr "纯文本 (Text)"
+
+msgid "Title"
+msgstr "消息标题"
+
+msgid "%s set port %s ok"
+msgstr "%s 设置端口 %s 成功"
+
+msgid "%s set port %s failed: %s"
+msgstr "%s 设置端口 %s 失败：%s"
+
+msgid "%s set port failed (HTTP %s)"
+msgstr "%s 设置端口失败 (HTTP %s)"
+
+msgid "%s login failed"
+msgstr "%s 登录失败"
+
+msgid "%s get token/guid failed (guid='%s' token='%s')"
+msgstr "%s 获取 token/guid 失败 (guid='%s' token='%s')"
+
+msgid "%s get session-id failed"
+msgstr "%s 获取 session-id 失败"
+
+msgid "%s web is not connected to daemon"
+msgstr "%s 的 Web UI 未连接到守护进程"
+
+msgid "%s reannounce triggered"
+msgstr "%s 已触发重新公告"
+
+msgid "%s reannounce failed (HTTP %s)"
+msgstr "%s 重新公告失败 (HTTP %s)"
+
+msgid "%s reannounce failed: %s"
+msgstr "%s 重新公告失败：%s"
+
+msgid "Unsupported client: '%s'"
+msgstr "不支持的客户端：'%s'"
+

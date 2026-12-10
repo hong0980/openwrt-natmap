@@ -1,0 +1,164 @@
+#!/bin/sh
+# Github: https://github.com/muink/luci-app-natmap
+
+[ "$#" -ge 2 ] || exit 1
+
+FW=''
+udpstun="$1"
+tcpstun="$2"
+output="$3"
+FW_MARK="natmap-nattest"
+
+[ -x "$(command -v nft)" ] && FW='fw4'
+[ "$(echo "$udpstun" | sed 's|[A-Za-z0-9:.-]||g')" = "" ] || exit 1
+[ "$(echo "$tcpstun" | sed 's|[A-Za-z0-9:.-]||g')" = "" ] || exit 1
+
+get_free_port() {
+	local min_p=5000
+	local p=$(( min_p + RANDOM % (65536 - min_p) ))
+	while [ "$p" -ge 1024 ]; do
+		case " $* " in
+			*" $p "*) p=$((p - 1)); continue ;;
+		esac
+		if ! netstat -tuln 2>/dev/null | grep -q ":$p[[:space:]]"; then
+			echo "$p"
+			return 0
+		fi
+		p=$((p - 1))
+	done
+	return 1
+}
+
+port_ub="$(get_free_port)"                       || exit 1
+port_uf="$(get_free_port "$port_ub")"            || exit 1
+port_tb="$(get_free_port "$port_ub" "$port_uf")" || exit 1
+
+fw_setup() {
+	if [ -n "$FW" ]; then
+		nft add rule inet fw4 input_wan udp dport "$port_ub" counter accept comment "$FW_MARK" 2>/dev/null
+		nft add rule inet fw4 input_wan udp dport "$port_uf" counter accept comment "$FW_MARK" 2>/dev/null
+		nft add rule inet fw4 input_wan tcp dport "$port_tb" counter accept comment "$FW_MARK" 2>/dev/null
+	else
+		iptables -I zone_wan_input 1 -p udp --dport "$port_ub" -j ACCEPT -m comment --comment "$FW_MARK" 2>/dev/null
+		iptables -I zone_wan_input 1 -p udp --dport "$port_uf" -j ACCEPT -m comment --comment "$FW_MARK" 2>/dev/null
+		iptables -I zone_wan_input 1 -p tcp --dport "$port_tb" -j ACCEPT -m comment --comment "$FW_MARK" 2>/dev/null
+	fi
+}
+
+fw_cleanup() {
+	if [ -n "$FW" ]; then
+		for h in $(nft -a list chain inet fw4 input_wan 2>/dev/null | grep "$FW_MARK" | awk '{print $NF}'); do
+			nft delete rule inet fw4 input_wan handle "$h" 2>/dev/null
+		done
+	else
+		iptables -D zone_wan_input -p udp --dport "$port_ub" -j ACCEPT -m comment --comment "$FW_MARK" 2>/dev/null
+		iptables -D zone_wan_input -p udp --dport "$port_uf" -j ACCEPT -m comment --comment "$FW_MARK" 2>/dev/null
+		iptables -D zone_wan_input -p tcp --dport "$port_tb" -j ACCEPT -m comment --comment "$FW_MARK" 2>/dev/null
+	fi
+}
+
+tmpdir="$(mktemp -d)"
+trap 'rm -rf "$tmpdir" 2>/dev/null; fw_cleanup' EXIT INT TERM
+fw_setup
+
+(timeout 30 stunclient --protocol udp --mode behavior  --localport "$port_ub" "${udpstun%:*}" "${udpstun#*:}" 2>/dev/null > "$tmpdir/ub") & p1=$!
+(timeout 30 stunclient --protocol udp --mode filtering --localport "$port_uf" "${udpstun%:*}" "${udpstun#*:}" 2>/dev/null > "$tmpdir/uf") & p2=$!
+(timeout 30 stunclient --protocol tcp --mode behavior  --localport "$port_tb" "${tcpstun%:*}" "${tcpstun#*:}" 2>/dev/null > "$tmpdir/tb") & p3=$!
+wait $p1 $p2 $p3
+
+udp_b="$(cat "$tmpdir/ub")"
+udp_f="$(cat "$tmpdir/uf")"
+tcp_result="$(cat "$tmpdir/tb")"
+udp_result="$(printf '%s\n%s\n' "$udp_b" "$udp_f" | awk '{ k=$0; sub(/: .*/, "", k) } !seen[k]++')"
+
+[ -n "$output" ] || {
+	cat <<- EOF
+	UDP TEST:
+	${udp_result:=Test timeout}
+
+	TCP TEST:
+	${tcp_result:=Test timeout}
+	EOF
+}
+
+render() {
+	if [ -z "$1" ]; then
+		echo '        <div class="nat-tmo">{{t:Test timeout}}</div>'
+		return
+	fi
+	echo "$1" | awk '
+	function badgeFor(val) {
+		v = tolower(val)
+		if (v == "success")               return "ok"
+		if (v ~ /fail/)                   return "bad"
+		if (val ~ /^Direct Mapping/)      return "dm"
+		if (val ~ /Endpoint Independent/) return "eim"
+		if (val ~ /Address and Port/)     return "apdm"
+		if (val ~ /Address Dependent/)    return "adm"
+		if (val ~ /^Unknown/)             return "unk"
+		return ""
+	}
+	{
+		line = $0
+		p = index(line, ": ")
+		if (p == 0) {
+			printf "            <div class=\"kv\">{{t:%s}}</div>\n", line
+			next
+		}
+		key = substr(line, 1, p - 1)
+		val = substr(line, p + 2)
+		cls = badgeFor(val)
+
+		if (cls != "") {
+			printf "            <div class=\"kv\">\n                <span class=\"kk\">{{t:%s}}</span>\n" \
+			       "                <span class=\"bdg %s\">{{t:%s}}</span>\n            </div>\n", key, cls, val
+		} else {
+			printf "            <div class=\"kv\">\n                <span class=\"kk\">{{t:%s}}</span>\n" \
+			       "                <span class=\"vv\">%s</span>\n            </div>\n", key, val
+		}
+	}'
+}
+
+{
+	cat <<-EOF
+		<style>
+		    .natres { display: flex; gap: 12px; flex-wrap: wrap; }
+		    .natres .kk   { color: #52525b; font-weight: 500; }
+		    .natres .ok   { color: #10b981; font-weight: 600; }
+		    .natres .bad  { color: #ef4444; font-weight: 600; }
+		    .natres .unk  { color: #71717a; font-weight: 600; }
+		    .natres .eim  { color: #2563eb; font-weight: 600; }
+		    .natres .dm   { color: #8b5cf6; font-weight: 600; }
+		    .natres .adm  { color: #ea580c; font-weight: 600; }
+		    .natres .apdm { color: #dc2626; font-weight: 600; }
+		    .natres .bdg  { font-weight: 600; text-align: right; }
+		    .natres .vv   { color: #27272a; word-break: break-all; }
+		    .natres .body { padding: 6px 12px 6px; }
+		    .natres .col { flex: 1; min-width: 260px; border: 1px solid #e4e4f3;
+		        border-radius: 6px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.05); background: #fff; }
+		    .natres .col h4 { margin: 0; padding: 6px 12px; font-size: 14px; background: #f8fafc; border-bottom: 1px solid #e4e4f3; }
+		    .natres .col.udp h4 { border-top: 3px solid #3b82f6; }
+		    .natres .col.tcp h4 { border-top: 3px solid #a855f7; }
+		    .natres .nat-tmo { color: #a1a1aa; text-align: center; padding: 18px 0; }
+		    .natres .kv { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+		        padding: 6px 0; border-bottom: 1px solid #e4e4f3; font-size: 13px; line-height: 1.5; }
+		    .natres .kv:last-child { border-bottom: 0; }
+		</style>
+		<div class="natres">
+		    <div class="col udp">
+		        <h4>{{t:UDP TEST}}</h4>
+		        <div class="body">
+				$(render "$udp_result")
+		        </div>
+		    </div>
+		    <div class="col tcp">
+		        <h4>{{t:TCP TEST}}</h4>
+		        <div class="body">
+				$(render "$tcp_result")
+		        </div>
+		    </div>
+		</div>
+	EOF
+} | tee "$output"
+
+exit 0

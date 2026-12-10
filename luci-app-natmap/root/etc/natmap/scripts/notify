@@ -1,0 +1,343 @@
+#!/bin/sh
+# Copyright (C) 2023-2026 muink https://github.com/muink
+
+. /lib/functions.sh
+. /usr/share/libubox/jshn.sh
+. /etc/natmap/scripts/common
+config_load natmap
+
+ensure_openssl() {
+	command -v openssl >/dev/null 2>&1 && return 0
+	if command -v apk >/dev/null 2>&1; then
+		apk update && apk add --no-cache openssl-util >/dev/null 2>&1
+	elif command -v opkg >/dev/null 2>&1; then
+		opkg update >/dev/null 2>&1 && opkg install openssl-util >/dev/null 2>&1
+	else
+		return 1
+	fi
+	command -v openssl >/dev/null 2>&1
+}
+
+Pushover() {
+	local app_token priority sound
+	config_get app_token "$SECTIONID" pushover_token
+	config_get priority "$SECTIONID" pushover_priority "0"
+	config_get sound "$SECTIONID" pushover_sound
+	[ -n "$app_token" ] || { log "PUSHOVER: App Token is not set"; return 1; }
+	[ -n "$tokens" ] || { log "PUSHOVER: User key (Tokens) is not set"; return 1; }
+
+	json_init
+	json_add_string token "$app_token"
+	json_add_string user "${tokens}"
+	json_add_string title "OpenWrt NATMap"
+	json_add_string message "${text}"
+	json_add_int priority "$priority"
+	json_add_int html 1
+	[ -n "$sound" ] && json_add_string sound "$sound"
+
+	http_call -X POST \
+		-H 'Content-Type: application/json' \
+		-d "$(json_dump)" \
+		--url "https://${custom_domain:-api.pushover.net}/1/messages.json"
+}
+
+Pushbullet() {
+	local device_iden
+	config_get device_iden "$SECTIONID" pb_device_iden
+	[ -n "$tokens" ] || { log "PUSHBULLET: Access Token is not set"; return 1; }
+
+	json_init
+	json_add_string type "note"
+	json_add_string title "OpenWrt NATMap"
+	json_add_string body "${text}"
+	[ -n "$device_iden" ] && json_add_string device_iden "$device_iden"
+
+	http_call -X POST \
+		-H "Access-Token: ${tokens}" \
+		-H 'Content-Type: application/json' \
+		-d "$(json_dump)" \
+		--url "https://${custom_domain:-api.pushbullet.com}/v2/pushes"
+}
+
+Telegram() {
+	local chat_id thread_id silent disable_notif
+	config_get chat_id "$SECTIONID" tg_chat_id
+	config_get thread_id "$SECTIONID" tg_message_thread_id
+	config_get silent "$SECTIONID" tg_silent "0"
+	[ -n "$chat_id" ] || { log "TELEGRAM: Chat ID is not set"; return 1; }
+	[ -n "$tokens" ] || { log "TELEGRAM: Bot Token is not set"; return 1; }
+
+	disable_notif=0
+	[ "$silent" = "1" ] && disable_notif=1
+
+	json_init
+	json_add_string chat_id "$chat_id"
+	json_add_string text "${text}"
+	json_add_string parse_mode "HTML"
+	json_add_boolean disable_notification "$disable_notif"
+	[ -n "$thread_id" ] && json_add_int message_thread_id "$thread_id"
+
+	http_call -X POST ${CUSTOM_PROXY:+-x "$CUSTOM_PROXY"} \
+		-H 'Content-Type: application/json' \
+		-d "$(json_dump)" \
+		--url "https://${custom_domain:-api.telegram.org}/bot${tokens}/sendMessage"
+}
+
+Ntfy() {
+	local topic priority tags_raw tag_item
+	config_get topic "$SECTIONID" ntfy_topic
+	config_get priority "$SECTIONID" ntfy_priority "3"
+	config_get tags_raw "$SECTIONID" ntfy_tags "warning"
+	[ -n "$topic" ] || { log "NTFY: Topic is not set"; return 1; }
+
+	json_init
+	json_add_string topic "$topic"
+	json_add_string title "OpenWrt NATMap"
+	json_add_string message "${text}"
+	json_add_int priority "$priority"
+
+	json_add_array tags
+	IFS=','
+	for tag_item in $tags_raw; do
+		tag_item="$(printf '%s' "$tag_item" | xargs)"
+		[ -n "$tag_item" ] && json_add_string "" "$tag_item"
+	done
+	unset IFS
+	json_close_array
+
+	if [ -n "$tokens" ]; then
+		http_call -X POST \
+			-H 'Content-Type: application/json' \
+			-H "Authorization: Bearer ${tokens}" \
+			-d "$(json_dump)" \
+			--url "https://${custom_domain:-ntfy.sh}/"
+	else
+		http_call -X POST \
+			-H 'Content-Type: application/json' \
+			-d "$(json_dump)" \
+			--url "https://${custom_domain:-ntfy.sh}/"
+	fi
+}
+
+Pushplus() {
+	local resp code msg channel topic
+	[ -n "$tokens" ] || { log "PUSHPLUS: Token is not set"; return 1; }
+	config_get channel "$SECTIONID" pp_channel
+	config_get topic "$SECTIONID" pp_topic
+
+	json_init
+	json_add_string token "${tokens}"
+	json_add_string title "OpenWrt NATMap"
+	json_add_string content "${text}"
+	json_add_string template "html"
+	[ -n "$channel" ] && json_add_string channel "$channel"
+	[ -n "$topic" ] && json_add_string topic "$topic"
+
+	resp="$(http_call -X POST \
+		-H 'Content-Type: application/json' \
+		-d "$(json_dump)" \
+		--url "https://${custom_domain:-www.pushplus.plus}/send")" || {
+		log "PUSHPLUS: Request failed (network error or timeout)"
+		return 1
+	}
+
+	code="$(jsonfilter -qs "$resp" -e '@.code')"
+	[ "$code" = "200" ] || {
+		msg="$(jsonfilter -qs "$resp" -e '@.msg')"
+		log "PUSHPLUS: Push failed: ${msg:-$resp}. Check token at https://www.pushplus.plus/uc-profile.html"
+		return 1
+	}
+}
+
+dd_add_at() {
+	local mobiles_raw at_all_flag mobile_item has_mobiles=0
+	config_get mobiles_raw "$SECTIONID" dd_at_mobiles
+	config_get at_all_flag "$SECTIONID" dd_at_all "0"
+
+	[ -n "$mobiles_raw" ] || [ "$at_all_flag" = "1" ] || return 0
+
+	json_add_object at
+	if [ -n "$mobiles_raw" ]; then
+		json_add_array atMobiles
+		IFS=','
+		for mobile_item in $mobiles_raw; do
+			mobile_item="$(printf '%s' "$mobile_item" | xargs)"
+			if [ -n "$mobile_item" ]; then
+				json_add_string "" "$mobile_item"
+				has_mobiles=1
+			fi
+		done
+		unset IFS
+		json_close_array
+	fi
+	[ "$has_mobiles" = "0" ] && [ -n "$mobiles_raw" ] && true
+	if [ "$at_all_flag" = "1" ]; then
+		json_add_boolean isAtAll 1
+	else
+		json_add_boolean isAtAll 0
+	fi
+	json_close_object
+}
+
+Dingtalk() {
+	local secret sign timestamp url msgtype title msg_url
+	[ -n "$tokens" ] || { log "DINGTALK: Access token is not set"; return 1; }
+	config_get secret "$SECTIONID" secret
+	config_get msgtype "$SECTIONID" dd_msgtype "text"
+	config_get title "$SECTIONID" dd_title "OpenWrt NATMap"
+	config_get msg_url "$SECTIONID" dd_message_url
+
+	if [ -n "$secret" ]; then
+		ensure_openssl || {
+			log "DINGTALK: 'openssl' is unavailable, cannot generate signature"
+			return 1
+		}
+		timestamp="$(date +%s)000"
+		sign=$(printf "%s\n%s" "${timestamp}" "${secret}" | \
+			openssl dgst -sha256 -hmac "${secret}" -binary | \
+			base64 | sed -e 's/+/%2B/g' -e 's/\//%2F/g' -e 's/=/%3D/g')
+		url="https://${custom_domain:-oapi.dingtalk.com}/robot/send?access_token=${tokens}&timestamp=${timestamp}&sign=${sign}"
+	else
+		url="https://${custom_domain:-oapi.dingtalk.com}/robot/send?access_token=${tokens}"
+	fi
+
+	json_init
+	case "$msgtype" in
+		markdown)
+			json_add_string msgtype "markdown"
+			json_add_object markdown
+			json_add_string title "$title"
+			json_add_string text "${text}"
+			json_close_object
+			dd_add_at
+			;;
+		link)
+			[ -n "$msg_url" ] || { log "DINGTALK: Message URL is required for link message"; return 1; }
+			json_add_string msgtype "link"
+			json_add_object link
+			json_add_string title "$title"
+			json_add_string text "${text}"
+			json_add_string messageUrl "$msg_url"
+			json_close_object
+			;;
+		text|*)
+			json_add_string msgtype "text"
+			json_add_object text
+			json_add_string content "${text}"
+			json_close_object
+			dd_add_at
+			;;
+	esac
+
+	http_call -X POST \
+		-H 'Content-Type: application/json' \
+		-d "$(json_dump)" \
+		--url "$url"
+}
+
+ServerChan() {
+	local sc_tags uid
+	[ -n "$tokens" ] || { log "SERVERCHAN: SendKey (Tokens) is not set"; return 1; }
+	config_get sc_tags "$SECTIONID" sc_tags
+
+	local url
+	case "$tokens" in
+		scx-*)
+			uid="$(printf '%s' "$tokens" | cut -d'-' -f2)"
+			url="https://${custom_domain:-${uid}.max.ft07.com}/${tokens}.send"
+			;;
+		sctp*)
+			uid="$(printf '%s' "$tokens" | sed -n 's/^sctp\([0-9]*\)t.*/\1/p')"
+			if [ -z "$custom_domain" ] && [ -z "$uid" ]; then
+				log "SERVERCHAN: Invalid sctp SendKey format"
+				return 1
+			fi
+			url="https://${custom_domain:-${uid}.push.ft07.com}/send/${tokens}.send"
+			;;
+		SCT*)
+			url="https://${custom_domain:-sctapi.ftqq.com}/${tokens}.send"
+			;;
+		*)
+			url="https://${custom_domain:-sc.ftqq.com}/${tokens}.send"
+			;;
+	esac
+
+	json_init
+	json_add_string title "OpenWrt NATMap"
+	json_add_string desp "${text}"
+	[ -n "$sc_tags" ] && json_add_string tags "$sc_tags"
+
+	http_call -X POST \
+		-H 'Content-Type: application/json' \
+		-d "$(json_dump)" \
+		--url "$url"
+}
+
+Bark() {
+	local group level sound
+	[ -n "$tokens" ] || { log "BARK: Bark Key (Tokens) is not set"; return 1; }
+	config_get group "$SECTIONID" bark_group
+	config_get level "$SECTIONID" bark_level
+	config_get sound "$SECTIONID" bark_sound
+
+	local url
+	case "$tokens" in
+		http://*|https://*) url="$tokens" ;;
+		*)                  url="https://${custom_domain:-api.day.app}/${tokens}" ;;
+	esac
+
+	json_init
+	json_add_string title "OpenWrt NATMap"
+	json_add_string body "${text}"
+	[ -n "$group" ] && json_add_string group "$group"
+	[ -n "$level" ] && json_add_string level "$level"
+	[ -n "$sound" ] && json_add_string sound "$sound"
+
+	http_call -X POST \
+		-H 'Content-Type: application/json' \
+		-d "$(json_dump)" \
+		--url "$url"
+}
+
+Feishu() {
+	local feishu_secret timestamp sign
+	[ -n "$tokens" ] || { log "FEISHU: Webhook Key (Tokens) is not set"; return 1; }
+	config_get feishu_secret "$SECTIONID" feishu_secret
+
+	json_init
+	if [ -n "$feishu_secret" ]; then
+		ensure_openssl || {
+			log "FEISHU: 'openssl' is unavailable, cannot generate signature"
+			return 1
+		}
+		timestamp="$(date +%s)"
+		sign=$(printf "%s\n%s" "$timestamp" "$feishu_secret" | \
+			openssl dgst -sha256 -hmac "$feishu_secret" -binary | base64)
+		json_add_string timestamp "$timestamp"
+		json_add_string sign "$sign"
+	fi
+	json_add_string msg_type "text"
+	json_add_object content
+	json_add_string text "${text}"
+	json_close_object
+
+	http_call -X POST \
+		-H 'Content-Type: application/json' \
+		-d "$(json_dump)" \
+		--url "https://${custom_domain:-open.feishu.cn}/open-apis/bot/v2/hook/${tokens}"
+}
+
+ALL_PARAMS="custom_domain text tokens"
+eval "$(JSON_EXPORT "$1")"; shift
+
+case "$NOTIFY" in
+	Ntfy)       Ntfy       ;;
+	Telegram)   Telegram   ;;
+	Pushover)   Pushover   ;;
+	Pushplus)   Pushplus   ;;
+	Pushbullet) Pushbullet ;;
+	Dingtalk)   Dingtalk   ;;
+	ServerChan) ServerChan ;;
+	Bark)       Bark       ;;
+	Feishu)     Feishu     ;;
+esac

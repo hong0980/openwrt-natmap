@@ -1,0 +1,35 @@
+#!/bin/sh
+
+. /lib/functions.sh
+. /lib/functions/network.sh
+
+mkdir -p /etc/natmap/custom_script 2>/dev/null
+CONF='/etc/config/natmap'
+
+migrate_iface() {
+	local cfg="$1" iface ifname
+	config_get iface "$cfg" interface
+	[ -z "$iface" ] && return 0
+
+	ifname=""
+	network_get_device ifname "$iface"
+	[ -z "$ifname" ] && network_get_physdev ifname "$iface"
+	[ -z "$ifname" ] && return 0
+
+	uci set "natmap.$cfg.bind_ifname=$ifname"
+	uci delete "natmap.$cfg.interface"
+}
+
+if [ -z "$(grep '^config global$' "$CONF")" ]; then
+	sed -i '1i\config global' "$CONF"
+	sed -i 's|\boption notify_script|option custom_script|g' "$CONF"
+
+	config_load natmap
+	config_foreach migrate_iface natmap
+	uci commit natmap
+else
+	sed -Ei 's|def_interval (.*)|def_tcp_interval \1\n\toption def_udp_interval \1|' "$CONF"
+fi
+
+rm -f /tmp/luci-*
+exit 0

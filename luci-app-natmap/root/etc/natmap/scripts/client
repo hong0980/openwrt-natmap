@@ -1,0 +1,202 @@
+#!/bin/sh
+# Copyright (C) 2023-2026 muink https://github.com/muink
+
+. /etc/natmap/scripts/common
+. /lib/functions.sh
+config_load natmap
+
+refresh_rt() {
+	local origin="${scheme:-http}://${host}:${web_port}"
+	local res; res="$(http_call -X POST \
+		${username:+-u "${username}:${password}"} \
+		--data-urlencode "mode=setsettings" \
+		--data-urlencode "s=sport_range" \
+		--data-urlencode "v=${port}-${port}" \
+		--url "${origin}/plugins/httprpc/action.php")"
+
+	case "$res" in
+		\[\"0\"\])
+			log "%s set port %s ok" "rTorrent" "$port" ;;
+		*)
+			log "%s set port %s failed: %s" "rTorrent" "$port" "$res"
+			return 1
+			;;
+	esac
+}
+
+refresh_ut() {
+	local base="${scheme:-http}://${host}:${web_port}"
+	local referer="${base}/gui/web/index.html"
+	local headers guid token res
+
+	headers="$(http_call -D - \
+		${username:+-u "${username}:${password}"} \
+		-H "Referer: ${referer}" \
+		--url "${base}/gui/token.html")"
+
+	guid="$(printf '%s\n' "$headers" \
+		| sed -n 's/^[Ss]et-[Cc]ookie:.*[;[:space:]]GUID=\([^;[:space:]]*\).*/\1/p' \
+		| head -n 1 | tr -d '\r')"
+
+	token="$(printf '%s\n' "$headers" \
+		| sed -n "s/.*id='token'[^>]*>\([^<]*\)<.*/\1/p" \
+		| head -n 1 | tr -d '\r')"
+
+	if [ -z "$guid" -o -z "$token" ]; then
+		log "%s get token/guid failed (guid='%s' token='%s')" "uTorrent" "$guid" "$token"
+		return 1
+	fi
+
+	res="$(http_call -b "GUID=${guid}; sessions=%7B%7D" \
+		${username:+-u "${username}:${password}"} \
+		-H "Referer: ${referer}" \
+		--url "${base}/gui/?token=${token}&action=setsetting&s=bind_port&v=${port}")"
+
+	case "$res" in
+		*"invalid request"*|"")
+			log "%s set port %s failed: %s" "uTorrent" "$port" "$res"
+			return 1
+			;;
+		*)
+			log "%s set port %s ok" "uTorrent" "$port"
+			;;
+	esac
+}
+
+refresh_de() {
+	local base="${scheme:-http}://${host}:${web_port}/json"
+	local cookie connected ids_json
+
+	dg_post() {
+		local c="$1" data="$2"; shift 2
+		http_call --compressed -X POST \
+			${c:+-b "$c"} \
+			-H "Content-Type: application/json" \
+			-d "$data" \
+			--url "$base" \
+			"$@"
+	}
+
+	cookie="$(dg_post "" '{"method":"auth.login","params":["'"${password}"'"],"id":1}' -i \
+		| sed -n 's/.*\(_session_id=[^;[:space:]]*\).*/\1/p' | head -n 1)"
+	[ -z "$cookie" ] && { log "%s login failed" "Deluge"; return 1; }
+
+	connected="$(dg_post "$cookie" '{"method":"web.connected","params":[],"id":2}' \
+		| jsonfilter -qe '@.result' 2>/dev/null)"
+	if [ "$connected" != "true" ]; then
+		dg_post "$cookie" '{"method":"auth.delete_session","params":[],"id":9}' >/dev/null
+		log "%s web is not connected to daemon" "Deluge"
+		return 1
+	fi
+
+	dg_post "$cookie" '{"method":"core.set_config","params":[{"random_port":false,"listen_ports":['"${port}"','"${port}"']}],"id":3}' >/dev/null
+	log "%s set port %s ok" "Deluge" "$port"
+
+	ids_json="$(dg_post "$cookie" '{"method":"core.get_session_state","params":[],"id":4}' \
+		| jsonfilter -qe '@.result' 2>/dev/null)"
+	case "$ids_json" in
+		""|"[]"|"null") ;;
+		\[*\])
+			dg_post "$cookie" '{"method":"core.force_reannounce","params":['"${ids_json}"'],"id":5}' >/dev/null
+			log "%s reannounce triggered" "Deluge"
+			;;
+	esac
+
+	dg_post "$cookie" '{"method":"auth.delete_session","params":[],"id":9}' >/dev/null
+}
+
+refresh_qb() {
+	local origin api api_key cookie code mode
+	config_get api_key "$SECTIONID" api_key
+
+	origin="${scheme:-http}://${host}:${web_port}"
+	api="${origin}/api/v2"
+	cookie="/tmp/qb_natmap.cookie.$$"
+
+	qb_post() { http_call -X POST -H "Referer: ${origin}" "$@"; }
+	if [ "$(qb_post -o /dev/null -w '%{http_code}' "${api}/app/version")" = 200 ]; then
+		qb_req() { qb_post "$@"; }
+	elif [ -n "$api_key" ] && [ "$(qb_post -H "Authorization: Bearer ${api_key}" \
+			-o /dev/null -w '%{http_code}' "${api}/app/version")" = 200 ]; then
+		qb_req() { qb_post -H "Authorization: Bearer ${api_key}" "$@"; }
+	else
+		qb_post -c "$cookie" -d "username=${username}&password=${password}" \
+			"${api}/auth/login" >/dev/null 2>&1
+		if [ -s "$cookie" ] && grep -qE '(^|[[:space:]])(QBT_SID_[0-9]+|SID)[[:space:]]+[^[:space:]]+' "$cookie"; then
+			mode=cookie
+			qb_req() { qb_post -b "$cookie" "$@"; }
+		else
+			rm -f "$cookie"
+			log "%s login failed" "qBittorrent"
+			return 1
+		fi
+	fi
+
+	code=$(qb_req --data-urlencode "json={\"listen_port\":${port}}" \
+			-o /dev/null -w '%{http_code}' "${api}/app/setPreferences")
+	case "$code" in
+		200|204)
+			log "%s set port %s ok" "qBittorrent" "$port"
+			sleep 3
+			code=$(qb_req -d 'hashes=all' -o /dev/null -w '%{http_code}' \
+				"${api}/torrents/reannounce")
+			case "$code" in
+				200|204) log "%s reannounce triggered" "qBittorrent" ;;
+				*) log "%s reannounce failed (HTTP %s)" "qBittorrent" "$code" ;;
+			esac
+			;;
+		*) log "%s set port failed (HTTP %s)" "qBittorrent" "$code" ;;
+	esac
+
+	[ "$mode" = cookie ] && qb_req "${api}/auth/logout" >/dev/null 2>&1
+	rm -f "$cookie"
+}
+
+refresh_tr() {
+	local sid res result
+	local url="${scheme:-http}://${host}:${web_port}/transmission/rpc"
+
+	tr_rpc() {
+		http_call -X POST \
+			-H "Content-Type: application/json" \
+			${sid:+-H "$sid"} \
+			${username:+-u "${username}:${password}"} \
+			--url "$url" "$@"
+	}
+
+	sid="$(http_call -D - -o /dev/null \
+		${username:+-u "${username}:${password}"} \
+		--url "$url" \
+		| grep -i '^X-Transmission-Session-Id:' | tr -d '\r')"
+	[ -z "$sid" ] && { log "%s get session-id failed" "Transmission"; return 1; }
+
+	res="$(tr_rpc -d '{"method":"session-set","arguments":{"peer-port":'"${port}"'}}')"
+	result="$(printf '%s' "$res" | jsonfilter -qe '@.result' 2>/dev/null)"
+	if [ "$result" != "success" ]; then
+		log "%s set port failed: %s" "Transmission" "$res"
+		return 1
+	fi
+	log "%s set port %s ok" "Transmission" "$port"
+	sleep 3
+
+	res="$(tr_rpc -d '{"method":"torrent-reannounce"}')"
+	result="$(printf '%s' "$res" | jsonfilter -qe '@.result' 2>/dev/null)"
+	[ "$(printf '%s' "$res" | jsonfilter -qe '@.result' 2>/dev/null)" = "success" ] \
+		&& log "%s reannounce triggered" "Transmission" \
+		|| log "%s reannounce failed: %s" "Transmission" "$res"
+}
+
+ALL_PARAMS="host port scheme web_port username password"
+eval "$(JSON_EXPORT "$1")"; shift
+
+case "$CLIENT" in
+	Deluge)       refresh_de ;;
+	rTorrent)     refresh_rt ;;
+	µTorrent)     refresh_ut ;;
+	qBittorrent)  refresh_qb ;;
+	Transmission) refresh_tr ;;
+	*)
+		log "Unsupported client: '%s'" "$CLIENT"
+		return 1
+		;;
+esac
