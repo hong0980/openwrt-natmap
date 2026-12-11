@@ -380,8 +380,6 @@ return view.extend({
 
 		o = s.taboption('general', form.Flag, 'cus_enable', _('Custom server configuration'));
 		o.default = o.disabled;
-		o.write = function() { };
-		o.load = function() { };
 		o.modalonly = true;
 
 		o = s.taboption('general', form.Value, 'interval', _('Keep-alive interval'));

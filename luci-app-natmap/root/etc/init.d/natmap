@@ -327,7 +327,6 @@ launcher() {
 	[ "$2" = 0 ] || { >&2 echo "$(basename "$0"): section $1 validation failed"; return 1; }
 	[ "$enable" = 1 ] || return 0
 
-	# local interval stun_cycle stun_server http_server
 	if [ "$udp_mode" = 1 ]; then
 		interval=${interval:-$GLOBAL_def_udp_interval}
 		stun_cycle=${stun_cycle:-$GLOBAL_def_udp_stun_cycle}
