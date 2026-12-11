@@ -185,23 +185,8 @@ natmap_instance() {
 	local sid="$1"
 	procd_open_instance "$sid"
 	procd_set_param command /bin/sh -c '
-		log='"$LOG_FILE"'; mkdir -p "$(dirname "$log")";
-		fifo="'"$STATUS_PATH"'/natmap_$$.fifo"; rm -f "$fifo"; mkfifo "$fifo" || exit 1
-		(
-			cnt=0
-			while IFS= read -r line || [ -n "$line" ]; do
-				case "$line" in {{t:*) out="$line" ;; *) out="{{t:$line}}" ;; esac
-				printf "[%s][%-12s] %s\n" "$(date "+%Y-%m-%d %H:%M:%S")" '"${comment:0:12}"' "$out" >> "$log"
-				cnt=$((cnt + 1))
-				if [ "$cnt" -ge 200 ]; then
-					cnt=0
-					[ "$(wc -c < "$log" 2>/dev/null || echo 0)" -gt 524288 ] && tail -n 500 "$log" > "${log}.$$.tmp" && mv "${log}.$$.tmp" "$log"
-				fi
-			done < "$fifo"
-			rm -f "$fifo"
-		) &
-		exec "$0" "$@" > "$fifo" 2>&1
-	' /usr/bin/natmap
+		log='"$LOG_FILE"'; mkdir -p "$(dirname "$log")"; fifo="'"$STATUS_PATH"'/natmap_$$.fifo"; rm -f "$fifo"; mkfifo "$fifo" || exit 1; (cnt=0; while IFS= read -r line || [ -n "$line" ]; do printf "[%s][%-12s] %s\n" "$(date "+%Y-%m-%d %H:%M:%S")" '"${comment:0:12}"' "$line" >> "$log"; cnt=$((cnt + 1)); [ "$cnt" -ge 200 ] && { cnt=0; [ "$(wc -c < "$log" 2>/dev/null || echo 0)" -gt 524288 ] && tail -n 500 "$log" > "${log}.$$.tmp" && mv "${log}.$$.tmp" "$log"; }; done < "$fifo"; rm -f "$fifo") & exec "$0" "$@" > "$fifo" 2>&1
+		' /usr/bin/natmap
 
 	procd_append_param command \
 		${interval:+-k "$interval"} \
@@ -340,9 +325,9 @@ clear_status_files() {
 
 launcher() {
 	[ "$2" = 0 ] || { >&2 echo "$(basename "$0"): section $1 validation failed"; return 1; }
-	[ "$enable" = 0 ] && return 0
+	[ "$enable" = 1 ] || return 0
 
-	local interval stun_cycle stun_server http_server
+	# local interval stun_cycle stun_server http_server
 	if [ "$udp_mode" = 1 ]; then
 		interval=${interval:-$GLOBAL_def_udp_interval}
 		stun_cycle=${stun_cycle:-$GLOBAL_def_udp_stun_cycle}
@@ -476,7 +461,7 @@ service_triggers() {
 			procd_add_reload_interface_trigger "$n"
 		done
 	fi
-	procd_add_validation validate_section_natmap
+	# procd_add_validation validate_section_natmap
 }
 
 start_service() {

@@ -29,6 +29,22 @@ get_free_port() {
 	return 1
 }
 
+verdict() {
+	local srv="$2"
+	case "$1" in
+		""|*"Test timeout"*|*fail*|*Fail*)
+			echo "{{t:Server: Unreachable}} (${srv})" ;;
+		*) echo "{{t:Server: OK}} (${srv})" ;;
+	esac
+}
+
+verdict_cls() {
+	case "$1" in
+		""|*"Test timeout"*|*fail*|*Fail*) echo bad ;;
+		*) echo ok ;;
+	esac
+}
+
 port_ub="$(get_free_port)"                       || exit 1
 port_uf="$(get_free_port "$port_ub")"            || exit 1
 port_tb="$(get_free_port "$port_ub" "$port_uf")" || exit 1
@@ -148,12 +164,20 @@ render() {
 		    <div class="col udp">
 		        <h4>{{t:UDP TEST}}</h4>
 		        <div class="body">
+		            <div class="kv">
+		                <span class="kk">{{t:Server Status}}</span>
+		                <span class="bdg $(verdict_cls "$udp_result")">$(verdict "$udp_result" "$udpstun")</span>
+		            </div>
 				$(render "$udp_result")
 		        </div>
 		    </div>
 		    <div class="col tcp">
 		        <h4>{{t:TCP TEST}}</h4>
 		        <div class="body">
+		            <div class="kv">
+		                <span class="kk">{{t:Server Status}}</span>
+		                <span class="bdg $(verdict_cls "$tcp_result")">$(verdict "$tcp_result" "$tcpstun")</span>
+		            </div>
 				$(render "$tcp_result")
 		        </div>
 		    </div>

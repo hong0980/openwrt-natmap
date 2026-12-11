@@ -118,7 +118,7 @@ function renderStunWidget(section_id, option_index, cfgvalue) {
 	if (cfgvalue && !self.keylist.includes(cfgvalue)) self.value(cfgvalue);
 
 	return E('div', { class: 'control-group' }, [
-		form.Value.prototype.renderWidget.call(self, section_id, option_index, cfgvalue),
+		form.Value.prototype.renderWidget.apply(this, arguments),
 		E('button', {
 			'class': 'btn cbi-button-action',
 			'click': ui.createHandlerFn(self, function(section_id) {
@@ -150,9 +150,10 @@ function renderStunWidget(section_id, option_index, cfgvalue) {
 
 function nattest_nodes(text, open) {
 	if (!text) return '';
-	return `<details${open ? ' open' : ''}><summary>${_('Expand/Collapse result')}</summary>${
-		text.replace(/\{\{t:([^}]+)\}\}/g, (m, s) => _(s))
-	}</details>`;
+	var d = E('details', { open: open ? '' : null },
+		E('summary', {}, _('Expand/Collapse result')));
+	d.innerHTML += text.replace(/\{\{t:([^}]+)\}\}/g, (m, s) => _(s));
+	return d;
 }
 
 return view.extend({
@@ -279,7 +280,11 @@ return view.extend({
 				.then(function(text) {
 					nattest_result = text;
 					const lel = this.map.findElement('id', 'nattest_result');
-					if (lel) lel.innerHTML = nattest_nodes(text, true);
+					if (lel) {
+						// lel.innerHTML = '';
+						// lel.appendChild(nattest_nodes(text, true));
+						lel.replaceChildren(nattest_nodes(text, true));
+					}
 				}.bind(this))
 				.catch(e => ui.addNotification(null, E('p', e.message), 'error'));
 		};
@@ -582,15 +587,15 @@ return view.extend({
 		o = s.option(form.DummyValue, '_external_ip', _('External IP'));
 		o.modalonly = false;
 		o.textvalue = function(section_id) {
-			let st = status[section_id];
-			return (st && st.ip) ? st.ip : '-';
+			let s = status[section_id];
+			if (s) return s.ip;
 		};
 
 		o = s.option(form.DummyValue, '_external_port', _('External Port'));
 		o.modalonly = false;
 		o.textvalue = function(section_id) {
-			let st = status[section_id];
-			return (st && st.port) ? st.port : '-';
+			let s = status[section_id];
+			if (s) return s.port;
 		};
 
 		o = s.taboption('notify', form.Flag, 'notify_enable', _('EnNotify'));
@@ -986,12 +991,16 @@ return view.extend({
 		o.editable = true;
 		o.modalonly = false;
 		o.width = '7%';
-		o.depends('enable', '1');
 		o.onclick = function(ev, section_id) {
 			return callInitAction('reload', section_id).then(res => {
 				if (!res || !res.success)
 					ui.addNotification(null, E('p', _('%s Reload failed').format(section_id)), 'error');
 			});
+		};
+		o.renderWidget = function(section_id, option_index, cfgvalue) {
+			let s = status[section_id];
+			this.readonly = !(s?.running);
+			return form.Button.prototype.renderWidget.apply(this, arguments);
 		};
 
 		return m.render();

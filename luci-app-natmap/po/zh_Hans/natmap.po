@@ -490,6 +490,15 @@ msgstr "未知 NAT 映射行为"
 msgid "Unknown NAT Filtering"
 msgstr "未知 NAT 过滤行为"
 
+msgid "Server: Unreachable"
+msgstr "服务器不可达"
+
+msgid "Server: OK"
+msgstr "服务器可用"
+
+msgid "Server Status"
+msgstr "服务器状态"
+
 msgid "Updated server list, added %d servers"
 msgstr "已更新服务器列表，新增 %d 个服务器"
 
