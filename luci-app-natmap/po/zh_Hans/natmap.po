@@ -490,6 +490,15 @@ msgstr "未知 NAT 映射行为"
 msgid "Unknown NAT Filtering"
 msgstr "未知 NAT 过滤行为"
 
+msgid "Server: Unreachable"
+msgstr "服务器不可达"
+
+msgid "Server: OK"
+msgstr "服务器可用"
+
+msgid "Server Status"
+msgstr "服务器状态"
+
 msgid "Updated server list, added %d servers"
 msgstr "已更新服务器列表，新增 %d 个服务器"
 
@@ -629,12 +638,6 @@ msgstr "%s 设置端口失败 (HTTP %s)"
 msgid "%s login failed"
 msgstr "%s 登录失败"
 
-msgid "%s get token/guid failed (guid='%s' token='%s')"
-msgstr "%s 获取 token/guid 失败 (guid='%s' token='%s')"
-
-msgid "%s get session-id failed"
-msgstr "%s 获取 session-id 失败"
-
 msgid "%s web is not connected to daemon"
 msgstr "%s 的 Web UI 未连接到守护进程"
 
@@ -650,3 +653,41 @@ msgstr "%s 重新公告失败：%s"
 msgid "Unsupported client: '%s'"
 msgstr "不支持的客户端：'%s'"
 
+msgid "%s: section %s option %s cannot be empty"
+msgstr "%s: 第 %s 节的选项 %s 不能为空"
+
+msgid "%s: section %s validation failed"
+msgstr "%s: 第 %s 节校验失败"
+
+msgid "%s: section %s option bind_ifname parsing failed, there may be no %s network connection"
+msgstr "%s: 第 %s 节的 bind_ifname 解析失败，可能没有 %s 网络连接"
+
+msgid "%s: section %s option bind_ip parsing failed, there may be no %s network connection"
+msgstr "%s: 第 %s 节的 bind_ip 解析失败，可能没有 %s 网络连接"
+
+msgid "%s: section %s option port '%s' is invalid"
+msgstr "%s: 第 %s 节的 port '%s' 无效"
+
+msgid "%s: section %s option fwmark_value '%s' is invalid"
+msgstr "%s: 第 %s 节的 fwmark_value '%s' 无效"
+
+msgid "%s: section %s option forward_mode 'dnat' not support under IPv6"
+msgstr "%s: 第 %s 节的 forward_mode 'dnat' 在 IPv6 下不支持"
+
+msgid "%s: section %s option forward_target '%s', hostname not support under DNAT mode"
+msgstr "%s: 第 %s 节的 forward_target '%s'，主机名在 DNAT 模式下不支持"
+
+msgid "%s: section %s option forward_target '%s' not a %s address"
+msgstr "%s: 第 %s 节的 forward_target '%s' 不是 %s 地址"
+
+msgid "%s: section %s option forward_target parsing failed, there may be no %s network connection"
+msgstr "%s: 第 %s 节的 forward_target 解析失败，可能没有 %s 网络连接"
+
+msgid "%s: section %s option notify_type '%s' is empty or non-executable"
+msgstr "%s: 第 %s 节的 notify_type '%s' 为空或不可执行"
+
+msgid "%s: section %s option ddns_script '%s' is empty or non-executable"
+msgstr "%s: 第 %s 节的 ddns_script '%s' 为空或不可执行"
+
+msgid "%s: default WAN not detected. service startup will be delayed."
+msgstr "%s: 未检测到默认 WAN，服务启动将被延迟"

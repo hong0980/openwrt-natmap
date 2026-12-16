@@ -11,6 +11,17 @@ STATUS_PATH="/var/run/natmap"
 LOG_FILE="/var/log/natmap.log"
 config_load natmap
 
+log() {
+	msgid="$1"; shift
+	local ts; ts="$(date "+%Y-%m-%d %H:%M:%S")"
+	local comment="${comment:-natmap}"
+	if [ "$#" -gt 0 ]; then
+		printf '[%s][%-12s] {{t:%s}}|%s\n' "$ts" "${comment:0:12}" "$msgid" "$*" >> "$LOG_FILE" 2>/dev/null
+	else
+		printf '[%s][%-12s] {{t:%s}}\n' "$ts" "${comment:0:12}" "$msgid" >> "$LOG_FILE" 2>/dev/null
+	fi
+}
+
 boot() {
 	sleep "$(uci -q get natmap.@global[0].boot_delay || echo 0)"
 	start
@@ -19,15 +30,13 @@ boot() {
 # define global var: DEF_WAN DEF_WAN6 NIC_* NIC6_*
 define_nic() {
 	local max_wait="${1:-20}" step="${2:-2}" waited=0
-	local dev dev_path ipv4_sub ipv6_sub addr
-	local best_ipv6 fallback_ula fallback_ll var_name
+	local dev dev_path ipv4_sub ipv6_sub addr best_ipv6 fallback_ula fallback_ll var_name
 
 	while :; do
 		for v in $(set | sed -n 's/^\(NIC6\{0,1\}_[A-Za-z0-9_]*\)=.*/\1/p'); do
 			unset "$v"
 		done
-		DEF_WAN=""
-		DEF_WAN6=""
+		DEF_WAN="" DEF_WAN6=""
 		network_flush_cache
 
 		for dev_path in /sys/class/net/*; do
@@ -39,14 +48,12 @@ define_nic() {
 			[ -n "$ipv4_sub" ] && eval "NIC_${var_name}=\"\$ipv4_sub\""
 
 			ipv6_sub=$(ip -o -6 addr show dev "$dev" 2>/dev/null | awk '!/deprecated/ {print $4}')
-			best_ipv6=""
-			fallback_ula=""
-			fallback_ll=""
+			best_ipv6="" fallback_ula="" fallback_ll=""
 
 			for addr in $ipv6_sub; do
 				case "$addr" in
 					::1/*) continue ;;
-					fe[89aAbB][0-9a-fA-F]*:*) [ -z "$fallback_ll" ] && fallback_ll="$addr" ;;
+					fe[0-9a-fA-F]*:*) [ -z "$fallback_ll" ] && fallback_ll="$addr" ;;
 					f[cCdD]*:*) [ -z "$fallback_ula" ] && fallback_ula="$addr" ;;
 					*) best_ipv6="$addr"; break ;;
 				esac
@@ -71,19 +78,15 @@ load_interfaces() {
 	[ "$enable" = 1 ] && interfaces=" $(uci -q show network | grep "device='$bind_ifname'" | cut -f2 -d'.') $interfaces"
 }
 
-err_msg__empty() {
-	>&2 echo "$(basename "$0"): section $1 option $2 cannot be empty"
-}
-
 # define global var: GLOBAL_*
 define_global() {
-	[ "$2" = "0" ] || { >&2 echo "$(basename "$0"): section $1 validation failed"; return 1; }
+	[ "$2" = "0" ] || { log "%s: section %s validation failed" "$(basename "$0")" "$1"; return 1; }
 	local error=0
 	local v ucivv="enable def_tcp_stun def_udp_stun def_http_server def_fwmark_value def_tcp_interval def_udp_interval def_udp_stun_cycle"
 	for v in $ucivv; do
 		if [ -z "$(config_get "$1" "$v")" ]; then
 			[ "$v" != "def_fwmark_value" ] || continue
-			err_msg__empty "$1" "$v"
+			log "%s: section %s option %s cannot be empty" "$(basename "$0")" "$1" "$v"
 			let error++
 		fi
 		eval "GLOBAL_$v=\$$v"
@@ -163,8 +166,7 @@ hostname_match() {
 
 ip_match() {
 	[ "$#" -ge 2 ] || return 1
-	local _family="$1"
-	local _ip="$2"
+	local _family="$1" _ip="$2"
 
 	case "$_family" in
 		ipv4)
@@ -185,23 +187,8 @@ natmap_instance() {
 	local sid="$1"
 	procd_open_instance "$sid"
 	procd_set_param command /bin/sh -c '
-		log='"$LOG_FILE"'; mkdir -p "$(dirname "$log")";
-		fifo="'"$STATUS_PATH"'/natmap_$$.fifo"; rm -f "$fifo"; mkfifo "$fifo" || exit 1
-		(
-			cnt=0
-			while IFS= read -r line || [ -n "$line" ]; do
-				case "$line" in {{t:*) out="$line" ;; *) out="{{t:$line}}" ;; esac
-				printf "[%s][%-12s] %s\n" "$(date "+%Y-%m-%d %H:%M:%S")" '"${comment:0:12}"' "$out" >> "$log"
-				cnt=$((cnt + 1))
-				if [ "$cnt" -ge 200 ]; then
-					cnt=0
-					[ "$(wc -c < "$log" 2>/dev/null || echo 0)" -gt 524288 ] && tail -n 500 "$log" > "${log}.$$.tmp" && mv "${log}.$$.tmp" "$log"
-				fi
-			done < "$fifo"
-			rm -f "$fifo"
-		) &
-		exec "$0" "$@" > "$fifo" 2>&1
-	' /usr/bin/natmap
+		log='"$LOG_FILE"'; mkdir -p "$(dirname "$log")"; fifo="'"$STATUS_PATH"'/natmap_$$.fifo"; rm -f "$fifo"; mkfifo "$fifo" || exit 1; (cnt=0; while IFS= read -r line || [ -n "$line" ]; do printf "[%s][%-12s] %s\n" "$(date "+%Y-%m-%d %H:%M:%S")" '"${comment:0:12}"' "$line" >> "$log"; cnt=$((cnt + 1)); [ "$cnt" -ge 200 ] && { cnt=0; [ "$(wc -c < "$log" 2>/dev/null || echo 0)" -gt 524288 ] && tail -n 500 "$log" > "${log}.$$.tmp" && mv "${log}.$$.tmp" "$log"; }; done < "$fifo"; rm -f "$fifo") & exec "$0" "$@" > "$fifo" 2>&1
+		' /usr/bin/natmap
 
 	procd_append_param command \
 		${interval:+-k "$interval"} \
@@ -217,7 +204,9 @@ natmap_instance() {
 
 	procd_set_param respawn 300 5 5
 	procd_set_param netdev "br-lan"
-	procd_set_param env "SECTIONID=$sid" "COMMENT=$comment"
+	procd_set_param env "SECTIONID=$sid" "COMMENT=$comment" \
+		"BIND_IFNAME=$bind_ifname" ${lan_addr:+LAN_ADDR=$lan_addr}
+
 	if [ -n "$bind_ifname" ]; then
 		procd_append_param command -i "$bind_ifname"
 		procd_append_param netdev "$bind_ifname"
@@ -249,9 +238,9 @@ natmap_instance() {
 
 	if [ "$notify_enable" = 1 ]; then
 		json_init
-		json_add_string custom_domain "$notify_custom_domain"
 		json_add_string text "$notify_text"
 		json_add_string tokens "$notify_tokens"
+		json_add_string custom_domain "$notify_custom_domain"
 		procd_append_param env "NOTIFY=$notify_type" "NOTIFY_PARAM=$(json_dump)"
 	fi
 
@@ -283,42 +272,6 @@ natmap_instance() {
 
 	[ -n "$custom_script" ] && procd_append_param env "CUSTOM_SCRIPT=$custom_script"
 	procd_append_param command -e /etc/natmap/scripts/update
-
-	procd_open_data
-	json_add_array firewall
-	if [ "$forward" = 1 -a "$forward_mode" = "dnat" ]; then
-		json_add_object ''
-		json_add_string type redirect
-		json_add_string target DNAT
-		json_add_string name "$sid"
-		json_add_string family "$family"
-		json_add_string proto "$proto"
-		json_add_string src "$($FW -q device "$bind_ifname")"
-		json_add_string src_dport "$port"
-		json_add_string dest_ip "$forward_target"
-		if [ -n "$PUBPORT" ]; then
-			json_add_string dest_port "$PUBPORT"
-			unset PUBPORT
-		else
-			json_add_string dest_port "$forward_port"
-		fi
-		json_add_boolean reflection "$natloopback"
-		json_close_object
-	fi
-	if [ "$forward" = 1 -a "$forward_mode" = "via" -o "$forward" = 0 ]; then
-		json_add_object ''
-		json_add_string type rule
-		json_add_string target ACCEPT
-		json_add_string name "$sid"
-		json_add_string family "$family"
-		json_add_string proto "$proto"
-		json_add_string direction in
-		json_add_string src "$($FW -q device "$bind_ifname")"
-		json_add_string dest_port "$port"
-		json_close_object
-	fi
-	json_close_array
-	procd_close_data
 	procd_close_instance
 }
 
@@ -326,37 +279,45 @@ clear_status_files() {
 	local f sid="$1"
 	mkdir -p "$STATUS_PATH" 2>/dev/null
 	(
-		cd "$STATUS_PATH" || exit 1
+		cd "$STATUS_PATH" 2>/dev/null || true
 		if [ -n "$sid" ]; then
 			for f in natmap_*.json; do
+				[ -e "$f" ] || continue
 				[ "$(jsonfilter -q -i "$f" -e '@.sid')" = "$sid" ] || continue
-				rm -f "$f"; break
+				rm -f "$f"
+				break
 			done
+			nft delete table "inet natmap_${sid}" 2>/dev/null
 		else
 			find . -type f -print0 | xargs -0 rm -f --
+			for t in $(nft list tables 2>/dev/null | \
+				awk '$1 == "table" && $2 == "inet" && $3 ~ /^natmap_/ {print $3}'); do
+				nft delete table "inet $t" 2>/dev/null
+			done
 		fi
 	)
 }
 
 launcher() {
-	[ "$2" = 0 ] || { >&2 echo "$(basename "$0"): section $1 validation failed"; return 1; }
-	[ "$enable" = 0 ] && return 0
+	[ "$2" = 0 ] || { log "%s: section %s validation failed" "$(basename "$0")" "$1"; return 1; }
+	[ "$enable" = 1 ] || return 0
 
-	local interval stun_cycle stun_server http_server
 	if [ "$udp_mode" = 1 ]; then
-		interval=${interval:-$GLOBAL_def_udp_interval}
-		stun_cycle=${stun_cycle:-$GLOBAL_def_udp_stun_cycle}
-		stun_server=${stun_server:-$GLOBAL_def_udp_stun}
-		http_server=''
+		local interval=${interval:-$GLOBAL_def_udp_interval} \
+			stun_cycle=${stun_cycle:-$GLOBAL_def_udp_stun_cycle} \
+			stun_server=${stun_server:-$GLOBAL_def_udp_stun} \
+			http_server='' \
+		;
 	else
-		interval=${interval:-$GLOBAL_def_tcp_interval}
-		stun_cycle=''
-		stun_server=${stun_server:-$GLOBAL_def_tcp_stun}
-		http_server=${http_server:-$GLOBAL_def_http_server}
+		local interval=${interval:-$GLOBAL_def_tcp_interval} \
+			stun_cycle='' \
+			stun_server=${stun_server:-$GLOBAL_def_tcp_stun} \
+			http_server=${http_server:-$GLOBAL_def_http_server} \
+		;
 	fi
 	local fwmark_value=${fwmark_value:-$GLOBAL_def_fwmark_value}
-
 	local error=0 proto ifname bind_ip lan_addr
+
 	[ "$udp_mode" = 1 ] && proto=udp || proto=tcp
 	case "$family" in
 		ipv4) network_get_device ifname "$DEF_WAN" ;;
@@ -364,7 +325,7 @@ launcher() {
 	esac
 
 	local bind_ifname=${bind_ifname:-$ifname}
-	[ -z "$bind_ifname" ] && >&2 echo "$(basename $0): section $1 option bind_ifname parsing failed, there may be no $family network connection" && let error++
+	[ -z "$bind_ifname" ] && { log "%s: section %s option bind_ifname parsing failed, there may be no %s network connection" "$(basename $0)" "$1" "$family"; let error++; }
 
 	case "$family" in
 		ipv4)
@@ -377,64 +338,69 @@ launcher() {
 			;;
 	esac
 
-	[ -z "$bind_ip" ] && >&2 echo "$(basename $0): section $1 option bind_ip parsing failed, there may be no $family network connection" && let error++
+	[ -z "$bind_ip" ] && { log "%s: section %s option bind_ip parsing failed, there may be no %s network connection" "$(basename $0)" "$1" "$family"; let error++; }
 
 	if [ -z "$port" ]; then
-		err_msg__empty $1 port && let error++
+		log "%s: section %s option %s cannot be empty" "$(basename "$0")" "$1" "port"
+		let error++
 	elif ! printf '%s\n' "$port" | grep -qE '^([1-9]\d*)(-([1-9]\d*))?$'; then
-		>&2 echo "$(basename "$0"): section $1 option port '$port' is invalid"; let error++
+		log "%s: section %s option port '%s' is invalid" "$(basename "$0")" "$1" "$port"
+		let error++
 	fi
 
-	[ -z "$fwmark_value" -o -n "$(fwmark_match "$fwmark_value")" ] || { >&2 echo "$(basename $0): section $1 option fwmark_value '$fwmark_value' is invalid"; let error++; }
+	[ -z "$fwmark_value" -o -n "$(fwmark_match "$fwmark_value")" ] || { log "%s: section %s option fwmark_value '%s' is invalid" "$(basename $0)" "$1" "fwmark_value"; let error++; }
 
 	## forward
 	if [ "$forward" = 1 ]; then
-		[ "$forward_mode" = "dnat" -a "$family" = "ipv6" ] && >&2 echo "$(basename $0): section $1 option forward_mode 'dnat' not support under IPv6" && let error++
+		[ "$forward_mode" = "dnat" -a "$family" = "ipv6" ] && { log "%s: section %s option forward_mode 'dnat' not support under IPv6" "$(basename $0)" "$1"; let error++; }
 		[ "$forward_mode" != "dnat" ] && natloopback=0
 
 		if [ -n "$forward_target" ]; then
 			if [ -n "$(hostname_match "$forward_target")" -a -z "$(ip_match ipv4 "$forward_target")" ]; then
 				if [ "$forward_mode" = "dnat" ]; then
-					>&2 echo "$(basename "$0"): section $1 option forward_target '$forward_target', hostname not support under DNAT mode"
+					log "%s: section %s option forward_target '%s', hostname not support under DNAT mode" "$(basename "$0")" "$1" "$forward_target"
 					let error++
 				fi
 			else
 				case "$forward_target" in
 					127.*|::1) forward_target="$lan_addr" ;;
-					0.*|::)    forward_target="$bind_ip" ;;
+					0.*|::)    forward_target="$bind_ip"  ;;
 				esac
 
 				if [ -n "$forward_target" ]; then
-					[ -z "$(ip_match "$family" "$forward_target")" ] && >&2 echo "$(basename $0): section $1 option forward_target '$forward_target' not a $family address" && let error++
+					[ -z "$(ip_match "$family" "$forward_target")" ] && { log "%s: section %s option forward_target '%s' not a %s address" "$(basename $0)" "$1" "$forward_target" "$family"; let error++; }
 				else
-					>&2 echo "$(basename $0): section $1 option forward_target parsing failed, there may be no $family network connection"; let error++
+					log "%s: section %s option forward_target parsing failed, there may be no %s network connection" "$(basename $0)" "$1" "$family"
+					let error++
 				fi
 			fi
 		else
-			err_msg__empty "$1" forward_target; let error++
+			log "%s: section %s option %s cannot be empty" "$(basename "$0")" "$1" forward_target
+			let error++
 		fi
 
-		[ -z "$forward_port" ] && err_msg__empty $1 forward_port && let error++
+		[ -z "$forward_port" ] && { log "%s: section %s option %s cannot be empty" "$(basename "$0")" "$1" forward_port; let error++; }
 	elif [ "$forward" = 0 ]; then
 		natloopback=0
 		unset forward_target forward_port
 	fi
 
 	if [ "$refresh" = 1 ]; then
-		[ -z "$clt_web_port" ] && err_msg__empty $1 clt_web_port && let error++
+		[ -z "$clt_web_port" ] && { log "%s: section %s option %s cannot be empty" "$(basename "$0")" "$1" clt_web_port; let error++; }
 	fi
 
 	## notify
 	if [ "$notify_enable" = 1 ]; then
-		[ -n "$notify_type" ] || { >&2 echo "$(basename "$0"): section $1 option notify_type '$notify_type' is empty or non-executable"; let error++; }
+		[ -n "$notify_type" ] || { log "%s: section %s option notify_type '%s' is empty or non-executable" "$(basename "$0")" "$1" "$notify_type"; let error++; }
 	fi
 
 	## ddns
 	if [ "$ddns_enable" = 1 ]; then
-		[ -x "$ddns_script" ] || { >&2 echo "$(basename "$0"): section $1 option ddns_script '$ddns_script' is empty or non-executable"; let error++; }
+		[ -x "$ddns_script" ] || { log "%s: section %s option ddns_script '%s' is empty or non-executable" "$(basename "$0")" "$1" "$ddns_script"; let error++; }
 		if [ -n "$ddns_srv" ]; then
 			if [ -z "$ddns_srv_serv" ]; then
-				err_msg__empty "$1" ddns_srv_serv; let error++
+				log "%s: section %s option %s cannot be empty" "$(basename "$0")" "$1" ddns_srv_serv
+				let error++
 			fi
 			local ddns_srv_target=${ddns_srv_target:-$ddns_srv}
 		fi
@@ -485,7 +451,7 @@ start_service() {
 	[ "${GLOBAL_enable:=0}" = "1" ] || return 0
 
 	if ! define_nic 30 2; then
-		>&2 echo "$(basename $0): default WAN not detected. service startup will be delayed."
+		log "%s: default WAN not detected. service startup will be delayed." "$(basename $0)"
 	fi
 
 	if [ -n "$sid" ]; then
@@ -503,7 +469,3 @@ reload_service() {
 }
 
 stop_service() { clear_status_files "$1"; }
-
-service_started() { procd_set_config_changed firewall; }
-
-service_stopped() { procd_set_config_changed firewall; }

@@ -1,0 +1,69 @@
+#!/usr/bin/utpl
+{%-
+	'use strict';
+	import { cursor } from 'uci';
+	const uci = cursor();
+	uci.load('natmap');
+
+	let sid     = getenv('SECTIONID');
+	let pubip   = getenv('ip');
+	let pubport = getenv('port');
+	let proto   = getenv('protocol');
+	let inport  = getenv('inner_port');
+	let comment = replace(getenv('COMMENT') ?? '', regexp('[";]', 'g'), '');
+
+	let s        = uci.get_all('natmap', sid);
+	let fwd_port = s['forward_port'];
+	let target   = s['forward_target'];
+	let forward  = (s['forward'] == '1');
+	let dnat     = (s['forward_mode'] ?? 'via') == 'dnat';
+	let bind     = s['bind_ifname'] || getenv('BIND_IFNAME') || '';
+	let target_ok = target && !match(target, /^(127|0)\./);
+	if (fwd_port == null || fwd_port == '' || fwd_port == '0') fwd_port = pubport;
+	let loopback = forward && dnat && target_ok && (s['natloopback'] == null ? true : s['natloopback'] == '1');
+	let priv = 'ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } ';
+
+	let m = (dports) =>
+		(bind ? `iifname "${bind}" ` : '') +
+		`${proto} dport ${replace(dports, '~', '-')} `;
+-%}
+
+table inet natmap_{{ sid }} {};
+flush table inet natmap_{{ sid }};
+
+table inet natmap_{{ sid }} {
+	chain dstnat {
+		type nat hook prerouting priority dstnat + 1; policy accept;
+		{% if (forward && dnat && target_ok): %}
+			{{ m(inport) }} meta nfproto ipv4 counter \
+				dnat to {{ target }}:{{ fwd_port }} comment "natmap: {{ sid }} {{ comment }}"
+			{% if (loopback): %}
+				iifname "br-lan" {{ priv }}{{ proto }} dport {{ pubport }} ip daddr {{ pubip }} counter \
+					dnat to {{ target }}:{{ fwd_port }} comment "natmap: {{ sid }} loopback"
+			{% endif %}
+		{% endif %}
+	}
+
+	{% if (!(forward && dnat && target_ok)): %}
+	chain input {
+		type filter hook input priority filter - 1; policy accept;
+		{{ m(inport) }} counter accept comment "natmap: {{ sid }} {{ comment }}"
+	}
+	{% endif %}
+
+	{% if (loopback): %}
+	chain srcnat {
+		type nat hook postrouting priority srcnat + 1; policy accept;
+		{{ priv }}{{ proto }} dport {{ fwd_port }} ip daddr {{ target }} counter \
+			masquerade comment "natmap: {{ sid }} hairpin"
+	}
+	{% endif %}
+
+	chain forward {
+		type filter hook forward priority filter - 1; policy accept;
+		{% if (forward && dnat && target_ok): %}
+			{{ m(fwd_port) }} ip daddr {{ target }} \
+				counter accept comment "natmap: {{ sid }} forward"
+		{% endif %}
+	}
+}

@@ -43,7 +43,7 @@ refresh_ut() {
 		| head -n 1 | tr -d '\r')"
 
 	if [ -z "$guid" -o -z "$token" ]; then
-		log "%s get token/guid failed (guid='%s' token='%s')" "uTorrent" "$guid" "$token"
+		log "%s login failed" "uTorrent"
 		return 1
 	fi
 
@@ -89,7 +89,7 @@ refresh_de() {
 		return 1
 	fi
 
-	dg_post "$cookie" '{"method":"core.set_config","params":[{"random_port":false,"listen_ports":['"${port}"','"${port}"']}],"id":3}' >/dev/null
+	dg_post "$cookie" '{"method":"core.set_config","params":[{"random_port":false,"listen_ports":['"${port}"','"${port}"']}],"id":3}' >/dev/null 2>&1
 	log "%s set port %s ok" "Deluge" "$port"
 
 	ids_json="$(dg_post "$cookie" '{"method":"core.get_session_state","params":[],"id":4}' \
@@ -97,12 +97,12 @@ refresh_de() {
 	case "$ids_json" in
 		""|"[]"|"null") ;;
 		\[*\])
-			dg_post "$cookie" '{"method":"core.force_reannounce","params":['"${ids_json}"'],"id":5}' >/dev/null
+			dg_post "$cookie" '{"method":"core.force_reannounce","params":['"${ids_json}"'],"id":5}' >/dev/null 2>&1
 			log "%s reannounce triggered" "Deluge"
 			;;
 	esac
 
-	dg_post "$cookie" '{"method":"auth.delete_session","params":[],"id":9}' >/dev/null
+	dg_post "$cookie" '{"method":"auth.delete_session","params":[],"id":9}' >/dev/null 2>&1
 }
 
 refresh_qb() {
@@ -153,7 +153,7 @@ refresh_qb() {
 }
 
 refresh_tr() {
-	local sid res result
+	local sid res result ids
 	local url="${scheme:-http}://${host}:${web_port}/transmission/rpc"
 
 	tr_rpc() {
@@ -166,9 +166,8 @@ refresh_tr() {
 
 	sid="$(http_call -D - -o /dev/null \
 		${username:+-u "${username}:${password}"} \
-		--url "$url" \
-		| grep -i '^X-Transmission-Session-Id:' | tr -d '\r')"
-	[ -z "$sid" ] && { log "%s get session-id failed" "Transmission"; return 1; }
+		--url "$url" | grep -i '^X-Transmission-Session-Id:' | tr -d '\r')"
+	[ -z "$sid" ] && { log "%s login failed" "Transmission"; return 1; }
 
 	res="$(tr_rpc -d '{"method":"session-set","arguments":{"peer-port":'"${port}"'}}')"
 	result="$(printf '%s' "$res" | jsonfilter -qe '@.result' 2>/dev/null)"
@@ -179,15 +178,19 @@ refresh_tr() {
 	log "%s set port %s ok" "Transmission" "$port"
 	sleep 3
 
-	res="$(tr_rpc -d '{"method":"torrent-reannounce"}')"
-	result="$(printf '%s' "$res" | jsonfilter -qe '@.result' 2>/dev/null)"
+	ids="$(tr_rpc -d '{"method":"torrent-get","arguments":{"fields":["id"]}}' \
+		| jsonfilter -e '@.arguments.torrents[*].id' 2>/dev/null \
+		| awk '{printf "%s%s", (NR > 1 ? "," : ""), $0}')"
+	[ -z "$ids" ] && return 0
+
+	res="$(tr_rpc -d '{"method":"torrent-reannounce","arguments":{"ids":['"$ids"']}}')"
 	[ "$(printf '%s' "$res" | jsonfilter -qe '@.result' 2>/dev/null)" = "success" ] \
 		&& log "%s reannounce triggered" "Transmission" \
 		|| log "%s reannounce failed: %s" "Transmission" "$res"
 }
 
-ALL_PARAMS="host port scheme web_port username password"
-eval "$(JSON_EXPORT "$1")"; shift
+ALL_PARAMS="host scheme web_port username password"
+eval "$(JSON_EXPORT "$REFRESH_PARAM")"; shift
 
 case "$CLIENT" in
 	Deluge)       refresh_de ;;
