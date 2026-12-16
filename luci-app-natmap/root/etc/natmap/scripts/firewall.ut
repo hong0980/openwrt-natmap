@@ -1,6 +1,5 @@
 #!/usr/bin/utpl
-{%-
-	'use strict';
+{%- 'use strict';
 	import { cursor } from 'uci';
 	const uci = cursor();
 	uci.load('natmap');
@@ -10,17 +9,19 @@
 	let pubport = getenv('port');
 	let proto   = getenv('protocol');
 	let inport  = getenv('inner_port');
-	let comment = replace(getenv('COMMENT') ?? '', regexp('[";]', 'g'), '');
+	let comment = replace(getenv('COMMENT') ?? '', regexp("[\";\n]", 'g'), ' ');
+	comment = substr(comment, 0, 100);
 
-	let s        = uci.get_all('natmap', sid);
-	let fwd_port = s['forward_port'];
+	let s        = uci.get_all('natmap', sid) || {};
 	let target   = s['forward_target'];
 	let forward  = (s['forward'] == '1');
 	let dnat     = (s['forward_mode'] ?? 'via') == 'dnat';
 	let bind     = s['bind_ifname'] || getenv('BIND_IFNAME') || '';
 	let target_ok = target && !match(target, /^(127|0)\./);
-	if (fwd_port == null || fwd_port == '' || fwd_port == '0') fwd_port = pubport;
-	let loopback = forward && dnat && target_ok && (s['natloopback'] == null ? true : s['natloopback'] == '1');
+	let fwd_port = ((getenv('RWFW') || '') == '1') ? pubport : s['forward_port'];
+	if (!fwd_port || fwd_port == '0') fwd_port = pubport;
+	let loopback = forward && dnat && target_ok && (s['natloopback'] ?? '1') == '1';
+	let valid    = !!(pubip && pubport && proto && inport);
 	let priv = 'ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } ';
 
 	let m = (dports) =>
@@ -28,29 +29,19 @@
 		`${proto} dport ${replace(dports, '~', '-')} `;
 -%}
 
-table inet natmap_{{ sid }} {};
-flush table inet natmap_{{ sid }};
+destroy table inet natmap_{{ sid }};
 
+{% if (valid && forward && dnat && target_ok): %}
 table inet natmap_{{ sid }} {
 	chain dstnat {
 		type nat hook prerouting priority dstnat + 1; policy accept;
-		{% if (forward && dnat && target_ok): %}
-			{{ m(inport) }} meta nfproto ipv4 counter \
-				dnat to {{ target }}:{{ fwd_port }} comment "natmap: {{ sid }} {{ comment }}"
-			{% if (loopback): %}
-				iifname "br-lan" {{ priv }}{{ proto }} dport {{ pubport }} ip daddr {{ pubip }} counter \
-					dnat to {{ target }}:{{ fwd_port }} comment "natmap: {{ sid }} loopback"
-			{% endif %}
+		{{ m(inport) }} meta nfproto ipv4 counter \
+			dnat to {{ target }}:{{ fwd_port }} comment "natmap: {{ sid }} {{ comment }}"
+		{% if (loopback): %}
+		{{ priv }}{{ proto }} dport {{ pubport }} ip daddr {{ pubip }} counter \
+			dnat to {{ target }}:{{ fwd_port }} comment "natmap: {{ sid }} loopback"
 		{% endif %}
 	}
-
-	{% if (!(forward && dnat && target_ok)): %}
-	chain input {
-		type filter hook input priority filter - 1; policy accept;
-		{{ m(inport) }} counter accept comment "natmap: {{ sid }} {{ comment }}"
-	}
-	{% endif %}
-
 	{% if (loopback): %}
 	chain srcnat {
 		type nat hook postrouting priority srcnat + 1; policy accept;
@@ -58,12 +49,17 @@ table inet natmap_{{ sid }} {
 			masquerade comment "natmap: {{ sid }} hairpin"
 	}
 	{% endif %}
-
 	chain forward {
 		type filter hook forward priority filter - 1; policy accept;
-		{% if (forward && dnat && target_ok): %}
-			{{ m(fwd_port) }} ip daddr {{ target }} \
-				counter accept comment "natmap: {{ sid }} forward"
-		{% endif %}
+		{{ m(fwd_port) }} ip daddr {{ target }} \
+			counter accept comment "natmap: {{ sid }} forward"
 	}
 }
+{% elif (valid): %}
+table inet natmap_{{ sid }} {
+	chain input {
+		type filter hook input priority filter - 1; policy accept;
+		{{ m(inport) }} counter accept comment "natmap: {{ sid }} {{ comment }}"
+	}
+}
+{% endif %}
