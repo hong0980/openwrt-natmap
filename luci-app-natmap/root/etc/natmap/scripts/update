@@ -9,7 +9,6 @@ export protocol="$5"
 export inner_ip="$6"
 shift 6
 . /usr/share/libubox/jshn.sh
-STATUS_FILE="/var/run/natmap/natmap_$PPID.json"
 
 # fallloop <retry interval> <max attempts> <func> [args...]
 fallloop() {
@@ -35,7 +34,7 @@ fallloop() {
 	json_add_fields \
 		"port:int=$port" "sid=$SECTIONID" "comment=$COMMENT" "inner_ip=$inner_ip" \
 		"inner_port:int=$inner_port" "protocol=$protocol" "ip=$ip" "ip4p=$ip4p"
-	json_dump > "$STATUS_FILE"
+	json_dump > "/var/run/natmap/natmap_$PPID.json"
 ) &
 
 [ -n "$CLIENT" ] && /etc/natmap/scripts/client

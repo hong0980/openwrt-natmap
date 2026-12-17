@@ -11,6 +11,7 @@ const conf = 'natmap';
 const etc_path = '/etc/natmap';
 const tcp_list_file = etc_path + '/tcp.list';
 const udp_list_file = etc_path + '/udp.list';
+const scriptDir = '/etc/natmap/custom_script';
 const nattest_result_file = '/tmp/natmap-natBehavior.html';
 
 const callServiceList = rpc.declare({
@@ -45,6 +46,8 @@ const callInitAction = rpc.declare({
 	params: ['action', 'instance'],
 	expect: { '': {} }
 });
+
+const textPath = section_id => `${scriptDir}/${section_id}.sh`;
 
 function getStatus() {
 	const out = {};
@@ -977,11 +980,82 @@ return view.extend({
 		o.retain = true;
 		o.depends({ ddns_https: /[^\s]/, ddns_enable: '1' });
 
-		o = s.taboption('custom', form.FileUpload, 'custom_script', _('Custom Script'));
-		o.root_directory = '/etc/natmap/custom_script';
-		o.enable_remove  = false;
-		o.enable_upload  = true;
+		o = s.taboption('custom', form.ListValue, 'custom_script_mode', _('Script Type'));
+		o.value('file', _('File'));
+		o.value('text', _('Text'));
 		o.modalonly = true;
+		o.description = _('<code>$1</code>–<code>$6</code> are passed through from natmap: ' +
+			'public IP, public port, IPv4P address, inner port, protocol and inner IP, ' +
+			'also exported as <code>$ip</code>, <code>$port</code>, <code>$ip4p</code>, ' +
+			'<code>$inner_port</code>, <code>$protocol</code> and <code>$inner_ip</code>. ' +
+			'<code>$7</code>/<code>$SECTIONID</code> is the section ID, ' +
+			'<code>$8</code>/<code>$COMMENT</code> is the comment.');
+
+		o = s.taboption('custom', form.TextValue, '_custom_script_text', _('Custom Script'));
+		o.rows = 10;
+		o.monospace = true;
+		o.modalonly = true;
+		o.rmempty = false;
+		o.depends('custom_script_mode', 'text');
+		o.cfgvalue = function(section_id) {
+			return fs.trimmed(textPath(section_id));
+		}
+		o.write = (section_id, formvalue) => {
+			uci.set('natmap', section_id, 'custom_script', textPath(section_id));
+			const normalize = s => s ? s.replace(/\r\n/g, '\n').replace(/\n?$/, '\n') : '';
+			const content = normalize(formvalue);
+			return fs.trimmed(textPath(section_id))
+				.then(function(original) {
+					if (content != normalize(original))
+						return fs.write(textPath(section_id), content);
+				});
+		};
+		o.remove = () => {};
+		o.renderWidget = function(...args) {
+			const widget = form.TextValue.prototype.renderWidget.apply(this, args);
+			const ta = widget.matches('textarea') ? widget : widget.querySelector('textarea');
+			const font = '13px/1.5 Menlo,Consolas,monospace';
+			const gutter = E('div', { style: `font:${font};background:#252526;color:#858585;` +
+				'text-align:right;padding:8px 6px 8px 10px;border-radius:4px 0 0 4px;' +
+				'overflow:hidden;user-select:none;white-space:pre;box-sizing:border-box' });
+
+			ta.style.cssText = `font:${font};background:#1e1e1e;color:#d4d4d4;caret-color:#d4d4d4;` +
+				'padding:8px;border:0;border-radius:0 4px 4px 0;width:100%;height:100%;resize:none;box-sizing:border-box';
+			if (widget != ta)
+				widget.style.cssText = 'flex:1;min-width:0';
+
+			let last;
+			const update = () => {
+				if (ta.value == last) return;
+				last = ta.value;
+				gutter.textContent = Array.from(
+					{ length: last.split('\n').length }, (_, i) => i + 1).join('\n');
+				gutter.scrollTop = ta.scrollTop;
+			};
+
+			const timer = setInterval(() =>
+				ta.isConnected ? update() : clearInterval(timer), 200);
+			ta.addEventListener('scroll', () => gutter.scrollTop = ta.scrollTop);
+			update();
+
+			return E('div', { style: 'display:flex;width:100%;max-width:100%;min-width:0;box-sizing:border-box;' +
+				'height:211px;resize:both;overflow:hidden' }, [ gutter, widget ]);
+		};
+
+		o = s.taboption('custom', form.FileUpload, 'custom_script', _('Custom Script'));
+		o.root_directory = scriptDir;
+		o.enable_remove = true;
+		o.enable_upload = true;
+		o.directory_create = true;
+		o.modalonly = true;
+		o.depends('custom_script_mode', 'file');
+		o.remove = function(section_id) {
+			const typeOpt = this.section.getUIElement(section_id, 'custom_script_mode');
+			if (typeOpt.getValue() == 'text')
+				uci.set('natmap', section_id, 'custom_script', textPath(section_id));
+			else
+				uci.unset('natmap', section_id, 'custom_script');
+		};
 
 		o = s.option(form.Button, '_reload');
 		o.inputtitle = _('Reload');

@@ -81,8 +81,32 @@ msgstr "备注"
 msgid "Content"
 msgstr "内容"
 
+msgid "Script Type"
+msgstr "脚本类型"
+
+msgid "File"
+msgstr "文件"
+
+msgid "Text"
+msgstr "文本"
+
 msgid "Custom Script"
 msgstr "自定义脚本"
+
+msgid ""
+"<code>$1</code>–<code>$6</code> are passed through from natmap: public IP, "
+"public port, IPv4P address, inner port, protocol and inner IP, also "
+"exported as <code>$ip</code>, <code>$port</code>, <code>$ip4p</code>, "
+"<code>$inner_port</code>, <code>$protocol</code> and <code>$inner_ip</code>. "
+"<code>$7</code>/<code>$SECTIONID</code> is the section ID, "
+"<code>$8</code>/<code>$COMMENT</code> is the comment."
+msgstr ""
+"<code>$1</code>–<code>$6</code> 由 natmap 原样透传：依次为公网 IP、"
+"公网端口、IPv4P 地址、内网端口、协议和内网 IP，同时导出为 "
+"<code>$ip</code>、<code>$port</code>、<code>$ip4p</code>、"
+"<code>$inner_port</code>、<code>$protocol</code>、<code>$inner_ip</code>。"
+"<code>$7</code>/<code>$SECTIONID</code> 为配置段 ID，"
+"<code>$8</code>/<code>$COMMENT</code> 为备注。"
 
 msgid "Custom server"
 msgstr "自定义服务器"

@@ -156,7 +156,7 @@ validate_section_natmap() {
 		'ddns_https_target:or(".", hostname):.' \
 		'ddns_https_svcparams:string:alpn="h2,http/1.1"' \
 		'ddns_https_priority:range(1, 65535):1' \
-		'custom_script:file'
+		'custom_script:string'
 }
 
 hostname_match() {
