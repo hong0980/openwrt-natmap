@@ -153,9 +153,10 @@ function renderStunWidget(section_id, option_index, cfgvalue) {
 
 function nattest_nodes(text, open) {
 	if (!text) return '';
-	var d = E('details', { open: open ? '' : null },
+	const d = E('details', { open: open ? '' : null },
 		E('summary', {}, _('Expand/Collapse result')));
-	d.innerHTML += text.replace(/\{\{t:([^}]+)\}\}/g, (m, s) => _(s));
+	d.insertAdjacentHTML('beforeend',
+		text.replace(/\{\{t:([^}]+)\}\}/g, (m, s) => _(s)));
 	return d;
 }
 

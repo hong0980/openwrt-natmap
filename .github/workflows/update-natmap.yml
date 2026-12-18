@@ -1,0 +1,62 @@
+name: Update natmap
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'   # 每周一 03:00 UTC，北京时间 11:00
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check latest release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest="$(gh api repos/heiher/natmap/releases/latest --jq .tag_name)"
+          current="$(sed -n 's/^PKG_VERSION:=\(.*\)/\1/p' natmap/Makefile)"
+          echo "current=$current latest=$latest"
+          case "$latest" in
+            *[!0-9]*|'') echo "unexpected tag: $latest"; exit 1 ;;
+          esac
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          if [ "$latest" -gt "$current" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Update Makefile
+        if: steps.check.outputs.changed == 'true'
+        env:
+          LATEST: ${{ steps.check.outputs.latest }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/natmap.tar.xz \
+            "https://github.com/heiher/natmap/releases/download/${LATEST}/natmap-${LATEST}.tar.xz"
+          hash="$(sha256sum /tmp/natmap.tar.xz | awk '{print $1}')"
+          sed -i \
+            -e "s/^PKG_VERSION:=.*/PKG_VERSION:=${LATEST}/" \
+            -e "s/^PKG_HASH:=.*/PKG_HASH:=${hash}/" \
+            -e "s/^PKG_RELEASE:=.*/PKG_RELEASE:=1/" \
+            natmap/Makefile
+          git diff natmap/Makefile
+
+      - name: Commit and push
+        if: steps.check.outputs.changed == 'true'
+        env:
+          LATEST: ${{ steps.check.outputs.latest }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add natmap/Makefile
+          git commit -m "natmap: update to ${LATEST}"
+          git push
